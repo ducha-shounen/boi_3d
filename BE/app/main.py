@@ -1,10 +1,13 @@
 """Khởi tạo ứng dụng FastAPI."""
 
+import asyncio
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from alembic import command
+from alembic.config import Config
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
@@ -19,12 +22,45 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("astra")
 
 
+async def _chay_migration() -> None:
+    """Đưa schema lên `head` lúc khởi động.
+
+    Ba điều đáng nói, vì cách làm hiển nhiên nhất đều sai cả ba:
+
+    1. KHÔNG gọi `subprocess.run(["alembic", ...])`. Lệnh `alembic` chỉ có
+       trong .venv và không chắc nằm trên PATH của container; alembic.ini thì
+       ở BE/ trong khi thư mục làm việc là /app. Gọi thẳng API Python của
+       Alembic thì không phụ thuộc gì vào PATH lẫn thư mục hiện hành.
+
+    2. `command.upgrade` là hàm ĐỒNG BỘ và chạy mất vài giây. Gọi thẳng trong
+       lifespan sẽ chặn cứng vòng lặp sự kiện, treo cả tiến trình. Đẩy sang
+       thread khác bằng `asyncio.to_thread`.
+
+    3. Nhiều replica cùng boot sẽ cùng chạy migration. Chống đua bằng khoá tư
+       vấn Postgres, đặt trong migrations/env.py để cả lần chạy tay cũng được
+       bảo vệ — xem KHOA_MIGRATION ở đó.
+
+    Lỗi thì để nó ném ra: app không có schema thì có sống cũng chỉ trả 500 cho
+    mọi request. Thà container chết hẳn và hiện lên bảng deploy còn hơn phục
+    vụ một dịch vụ hỏng trong im lặng.
+    """
+    goc = Path(__file__).resolve().parent.parent  # thư mục BE/
+    cfg = Config(str(goc / "alembic.ini"))
+
+    log.info("Đang chạy alembic upgrade head…")
+    await asyncio.to_thread(command.upgrade, cfg, "head")
+    log.info("Schema đã ở head.")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    # LƯU Ý: không chạy `alembic upgrade` ở đây. FastAPI Cloud chạy nhiều
-    # replica và có scale-to-zero, nên migration sẽ đua nhau và lặp lại mỗi
-    # lần cold start. Chạy `alembic upgrade head` thủ công trước khi deploy.
     log.info("ASTRA khởi động · env=%s · prompt=%s", settings.ENV, settings.PROMPT_VERSION)
+
+    # Migration phải xong TRƯỚC bootstrap_admin — hàm đó ghi vào bảng users.
+    if settings.AUTO_MIGRATE:
+        await _chay_migration()
+    else:
+        log.info("AUTO_MIGRATE=false — bỏ qua migration, nhớ tự chạy trước khi deploy.")
     if not settings.deepseek_configured:
         log.warning("Chưa có DEEPSEEK_API_KEY — phần đọc bài sẽ không chạy được.")
 

@@ -90,6 +90,16 @@ class Settings(BaseSettings):
 
     # --- Dev / triển khai --------------------------------------------------
     ENV: Literal["local", "prod"] = "local"
+
+    # Chạy `alembic upgrade head` ngay lúc khởi động.
+    #
+    # Bật vì nền tảng đang dùng (FastAPI Cloud) không có bước release riêng để
+    # chạy migration trước khi mở cửa. Đánh đổi và cách đã xử lý xem chú thích
+    # ở `_chay_migration` trong app/main.py.
+    #
+    # Đặt false nếu bạn có bước migrate riêng trong quy trình deploy — đó vẫn
+    # là cách sạch hơn.
+    AUTO_MIGRATE: bool = True
     # Danh sách phân tách bằng dấu phẩy — để dạng str để pydantic-settings khỏi
     # cố json.loads() như với kiểu list.
     CORS_ORIGINS: str = "http://localhost:5173"
