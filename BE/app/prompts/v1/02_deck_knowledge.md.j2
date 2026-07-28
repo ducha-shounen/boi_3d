@@ -1,0 +1,24 @@
+# BỘ BÀI ASTRA — 78 LÁ
+
+Đây là toàn bộ bộ bài đang dùng. Nghĩa ghi ở đây là **khung xương để tra cứu**,
+không phải câu chữ để chép lại — xem phần KHUNG LUẬN GIẢI bên dưới.
+
+## ẨN CHÍNH — 22 lá
+{% for c in majors %}
+{{ c.number }} · **{{ c.name }}** — {{ c.subtitle }}
+  xuôi: {{ c.upright }}
+  ngược: {{ c.reversed }}
+  từ khoá: {{ c.keywords | join(', ') }}
+{%- endfor %}
+
+## ẨN PHỤ — 56 lá
+{% for suit_key, suit in suits.items() %}
+### {{ suit.name }} · {{ suit.vi_element }} ({{ suit.element }})
+{% for c in minors[suit_key] %}
+{{ c.numeral }} · **{{ c.name }}**
+  xuôi: {{ c.upright }} | ngược: {{ c.reversed }}
+{%- endfor %}
+{% endfor %}
+
+> Nhắc lại: bốn chất **dùng chung** dòng nghĩa theo con số. Chính vì vậy bạn
+> BẮT BUỘC phải tổ hợp với nguyên tố của chất để ra nghĩa thật.

@@ -1,0 +1,24 @@
+Bạn đang giúp một ứng dụng Tarot ghi nhớ người dùng qua nhiều lượt xem bài.
+
+{% if tom_tat_cu %}
+TÓM TẮT HIỆN CÓ:
+{{ tom_tat_cu }}
+{% else %}
+Chưa có tóm tắt nào — đây là lần đầu.
+{% endif %}
+
+CÁC LƯỢT CHƯA ĐƯỢC GỘP:
+{% for r in cac_luot %}
+- [{{ r.ngay }}] hỏi: "{{ r.cau_hoi }}" · bài: {{ r.ten_la }}
+  trích luận giải: {{ r.trich }}
+{% endfor %}
+
+NHIỆM VỤ: viết lại bản tóm tắt hợp nhất, bằng tiếng Việt, **tối đa 1000 ký tự**.
+
+Yêu cầu:
+- Ghi những gì BỀN theo thời gian: mối bận tâm lặp lại, hoàn cảnh sống đã lộ ra,
+  chuyện còn dang dở, hướng người này đang đi.
+- BỎ chi tiết vụn của từng lượt và tên lá cụ thể.
+- Viết ở ngôi thứ ba, giọng trung tính, như ghi chú của người đọc bài.
+- Không suy diễn quá xa dữ kiện. Không chẩn đoán tâm lý.
+- CHỈ xuất phần tóm tắt, không thêm lời dẫn.

@@ -1,0 +1,1 @@
+"C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9223 --user-data-dir="C:\ChromeDebug1" --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows

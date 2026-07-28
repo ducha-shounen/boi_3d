@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- viewport-fit=cover: cho nội dung tràn xuống dưới đảo động và thanh
+         Safari, đồng thời là ĐIỀU KIỆN BẮT BUỘC để env(safe-area-inset-*) trả
+         về số khác 0. Thiếu nó thì mọi chỗ padding an toàn trong index.css đều
+         đang cộng thêm 0. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <!-- iOS Safari nhuộm thanh trạng thái và thanh địa chỉ theo theme-color.
+         Không có nó, Safari đi lấy background-color của trang — mà body chỉ có
+         background dạng gradient (ảnh), background-color vẫn là transparent —
+         nên hai dải đó ra màu trắng. -->
+    <meta name="theme-color" content="#04040c" />
+    <!-- Báo trang này vốn là nền tối: trình duyệt thôi vẽ khung trắng mặc định
+         cho thanh cuộn và các ô nhập. -->
+    <meta name="color-scheme" content="dark" />
+    <title>ASTRA · The Cosmos Deck</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

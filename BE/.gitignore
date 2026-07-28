@@ -1,0 +1,22 @@
+# Môi trường ảo (uv) — KHÔNG BAO GIỜ commit
+.venv/
+venv/
+
+# Bytecode Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Biến môi trường — chứa khoá DeepSeek, JWT_SECRET, mật khẩu DB
+.env
+.env.*
+!.env.example
+
+# FastAPI Cloud
+.fastapicloud/
+
+# Công cụ
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.log

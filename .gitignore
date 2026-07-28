@@ -1,0 +1,71 @@
+# ============================================================================
+# ASTRA Tarot — bỏ qua ở gốc kho.
+# astra-tarot/ và BE/ còn có .gitignore riêng; file này là lưới an toàn chung
+# cộng thêm những thứ chỉ xuất hiện ở gốc.
+# ============================================================================
+
+# --- BÍ MẬT — quan trọng nhất ----------------------------------------------
+# BE/.env đang chứa DEEPSEEK_API_KEY, JWT_SECRET, ENTROPY_PEPPER và mật khẩu
+# Postgres. Lọt lên remote một lần là phải xoay lại toàn bộ, nên chặn ở mọi cấp
+# chứ không chỉ trong BE/.gitignore.
+.env
+.env.*
+!.env.example
+*.pem
+!cacert.pem
+*.key
+*.p12
+*.pfx
+secrets.json
+
+# --- Phụ thuộc & môi trường ảo ---------------------------------------------
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# --- Kết quả build ----------------------------------------------------------
+dist/
+dist-ssr/
+build/
+# Frontend đã build được chép vào đây để backend phục vụ cùng origin
+# (xem app/main.py). Là sản phẩm build → không commit.
+BE/static/
+
+# --- Ảnh thô chờ xử lý ------------------------------------------------------
+# Bản đã crop/convert nằm ở astra-tarot/public/cards/ và ĐƯỢC commit.
+incoming/
+
+# --- Nhật ký & bộ nhớ đệm công cụ -------------------------------------------
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.fastapicloud/
+
+# --- Công cụ chạy máy cục bộ ------------------------------------------------
+.playwright-mcp/
+# CLAUDE.md và .claude/CLAUDE.md thì CÓ commit — chỉ bỏ phần cấu hình riêng máy.
+.claude/settings.local.json
+
+# --- Trình soạn thảo & hệ điều hành -----------------------------------------
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+*.local

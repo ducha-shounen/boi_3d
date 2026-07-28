@@ -1,0 +1,1281 @@
+{
+  "deck_version": "1",
+  "generated_at": "2026-07-28T14:36:01.372Z",
+  "hash": "56d847bff25d40ad8f609a7478d56b97848dc5d08c5ea93250867becba901cad",
+  "suits": {
+    "wands": {
+      "name": "Wands",
+      "element": "Fire",
+      "vi_element": "Lửa",
+      "theme": "ambition, passion and creative fire rendered as blazing comets"
+    },
+    "cups": {
+      "name": "Cups",
+      "element": "Water",
+      "vi_element": "Nước",
+      "theme": "emotion, love and intuition rendered as flowing luminous nebulae"
+    },
+    "swords": {
+      "name": "Swords",
+      "element": "Air",
+      "vi_element": "Khí",
+      "theme": "intellect, conflict and truth rendered as sharp star constellations"
+    },
+    "pentacles": {
+      "name": "Pentacles",
+      "element": "Earth",
+      "vi_element": "Đất",
+      "theme": "work, wealth and body rendered as ringed golden planets"
+    }
+  },
+  "cards": [
+    {
+      "id": "major-00-the-fool",
+      "name": "The Fool",
+      "arcana": "major",
+      "suit": null,
+      "number": 0,
+      "numeral": "0",
+      "subtitle": "THE LEAP INTO THE UNKNOWN",
+      "upright": "Khởi đầu, tự do, ngây thơ, dấn thân",
+      "reversed": "Liều lĩnh, bốc đồng, thiếu chuẩn bị",
+      "keywords": [
+        "khởi đầu",
+        "tự do",
+        "phiêu lưu"
+      ]
+    },
+    {
+      "id": "major-01-the-magician",
+      "name": "The Magician",
+      "arcana": "major",
+      "suit": null,
+      "number": 1,
+      "numeral": "I",
+      "subtitle": "THE POWER OF WILL",
+      "upright": "Sáng tạo, ý chí, hiện thực hoá, khéo léo",
+      "reversed": "Thao túng, ảo tưởng, tài năng bị lãng phí",
+      "keywords": [
+        "sáng tạo",
+        "ý chí",
+        "quyền năng"
+      ]
+    },
+    {
+      "id": "major-02-the-high-priestess",
+      "name": "The High Priestess",
+      "arcana": "major",
+      "suit": null,
+      "number": 2,
+      "numeral": "II",
+      "subtitle": "THE MYSTERY OF INTUITION",
+      "upright": "Trực giác, bí ẩn, tiềm thức, tĩnh lặng",
+      "reversed": "Bí mật che giấu, mất kết nối trực giác",
+      "keywords": [
+        "trực giác",
+        "bí ẩn",
+        "tiềm thức"
+      ]
+    },
+    {
+      "id": "major-03-the-empress",
+      "name": "The Empress",
+      "arcana": "major",
+      "suit": null,
+      "number": 3,
+      "numeral": "III",
+      "subtitle": "THE BLOOM OF CREATION",
+      "upright": "Phồn thịnh, nuôi dưỡng, sáng tạo, tự nhiên",
+      "reversed": "Ỷ lại, bế tắc sáng tạo, bỏ bê bản thân",
+      "keywords": [
+        "phồn thịnh",
+        "nuôi dưỡng",
+        "sung túc"
+      ]
+    },
+    {
+      "id": "major-04-the-emperor",
+      "name": "The Emperor",
+      "arcana": "major",
+      "suit": null,
+      "number": 4,
+      "numeral": "IV",
+      "subtitle": "THE ORDER OF POWER",
+      "upright": "Quyền lực, cấu trúc, ổn định, dẫn dắt",
+      "reversed": "Độc đoán, cứng nhắc, kiểm soát thái quá",
+      "keywords": [
+        "quyền lực",
+        "trật tự",
+        "kỷ luật"
+      ]
+    },
+    {
+      "id": "major-05-the-hierophant",
+      "name": "The Hierophant",
+      "arcana": "major",
+      "suit": null,
+      "number": 5,
+      "numeral": "V",
+      "subtitle": "THE KEEPER OF TRADITION",
+      "upright": "Truyền thống, tri thức, dẫn đạo tinh thần",
+      "reversed": "Giáo điều, nổi loạn, phá vỡ khuôn mẫu",
+      "keywords": [
+        "truyền thống",
+        "tín ngưỡng",
+        "chỉ dẫn"
+      ]
+    },
+    {
+      "id": "major-06-the-lovers",
+      "name": "The Lovers",
+      "arcana": "major",
+      "suit": null,
+      "number": 6,
+      "numeral": "VI",
+      "subtitle": "THE UNION OF HEARTS",
+      "upright": "Tình yêu, kết đôi, lựa chọn, hoà hợp",
+      "reversed": "Bất hoà, chia rẽ, lựa chọn sai",
+      "keywords": [
+        "tình yêu",
+        "gắn kết",
+        "lựa chọn"
+      ]
+    },
+    {
+      "id": "major-07-the-chariot",
+      "name": "The Chariot",
+      "arcana": "major",
+      "suit": null,
+      "number": 7,
+      "numeral": "VII",
+      "subtitle": "THE DRIVE TO TRIUMPH",
+      "upright": "Quyết tâm, chiến thắng, kiểm soát, tiến lên",
+      "reversed": "Mất phương hướng, thiếu tự chủ, bế tắc",
+      "keywords": [
+        "quyết tâm",
+        "chiến thắng",
+        "ý chí"
+      ]
+    },
+    {
+      "id": "major-08-strength",
+      "name": "Strength",
+      "arcana": "major",
+      "suit": null,
+      "number": 8,
+      "numeral": "VIII",
+      "subtitle": "THE GENTLE FORCE",
+      "upright": "Dũng khí, kiên nhẫn, nội lực, từ ái",
+      "reversed": "Nghi ngờ bản thân, yếu đuối, nóng giận",
+      "keywords": [
+        "dũng khí",
+        "nội lực",
+        "kiên nhẫn"
+      ]
+    },
+    {
+      "id": "major-09-the-hermit",
+      "name": "The Hermit",
+      "arcana": "major",
+      "suit": null,
+      "number": 9,
+      "numeral": "IX",
+      "subtitle": "THE INNER LANTERN",
+      "upright": "Nội quan, khôn ngoan, tìm kiếm, cô tịch",
+      "reversed": "Cô lập, lạc lối, khép kín quá mức",
+      "keywords": [
+        "nội quan",
+        "khôn ngoan",
+        "tĩnh lặng"
+      ]
+    },
+    {
+      "id": "major-10-wheel-of-fortune",
+      "name": "Wheel of Fortune",
+      "arcana": "major",
+      "suit": null,
+      "number": 10,
+      "numeral": "X",
+      "subtitle": "THE TURNING OF FATE",
+      "upright": "Vận may, chu kỳ, bước ngoặt, số phận",
+      "reversed": "Xui rủi, kháng cự thay đổi, mất kiểm soát",
+      "keywords": [
+        "vận mệnh",
+        "chu kỳ",
+        "bước ngoặt"
+      ]
+    },
+    {
+      "id": "major-11-justice",
+      "name": "Justice",
+      "arcana": "major",
+      "suit": null,
+      "number": 11,
+      "numeral": "XI",
+      "subtitle": "THE BALANCE OF TRUTH",
+      "upright": "Công bằng, sự thật, nhân quả, minh bạch",
+      "reversed": "Bất công, thiên lệch, trốn tránh trách nhiệm",
+      "keywords": [
+        "công bằng",
+        "sự thật",
+        "cân bằng"
+      ]
+    },
+    {
+      "id": "major-12-the-hanged-man",
+      "name": "The Hanged Man",
+      "arcana": "major",
+      "suit": null,
+      "number": 12,
+      "numeral": "XII",
+      "subtitle": "THE SURRENDER OF VIEW",
+      "upright": "Buông bỏ, đổi góc nhìn, tạm dừng, hy sinh",
+      "reversed": "Trì trệ, kháng cự, hy sinh vô ích",
+      "keywords": [
+        "buông bỏ",
+        "góc nhìn mới",
+        "tạm dừng"
+      ]
+    },
+    {
+      "id": "major-13-death",
+      "name": "Death",
+      "arcana": "major",
+      "suit": null,
+      "number": 13,
+      "numeral": "XIII",
+      "subtitle": "THE END AND REBIRTH",
+      "upright": "Kết thúc, chuyển hoá, tái sinh, buông bỏ",
+      "reversed": "Kháng cự thay đổi, mắc kẹt, trì hoãn",
+      "keywords": [
+        "kết thúc",
+        "chuyển hoá",
+        "tái sinh"
+      ]
+    },
+    {
+      "id": "major-14-temperance",
+      "name": "Temperance",
+      "arcana": "major",
+      "suit": null,
+      "number": 14,
+      "numeral": "XIV",
+      "subtitle": "THE ALCHEMY OF BALANCE",
+      "upright": "Điều hoà, cân bằng, kiên nhẫn, dung hoà",
+      "reversed": "Mất cân bằng, thái quá, thiếu kiên nhẫn",
+      "keywords": [
+        "điều hoà",
+        "cân bằng",
+        "ôn hoà"
+      ]
+    },
+    {
+      "id": "major-15-the-devil",
+      "name": "The Devil",
+      "arcana": "major",
+      "suit": null,
+      "number": 15,
+      "numeral": "XV",
+      "subtitle": "THE CHAINS WE FORGE",
+      "upright": "Ràng buộc, cám dỗ, lệ thuộc, bóng tối",
+      "reversed": "Giải phóng, thoát ràng buộc, tỉnh ngộ",
+      "keywords": [
+        "ràng buộc",
+        "cám dỗ",
+        "lệ thuộc"
+      ]
+    },
+    {
+      "id": "major-16-the-tower",
+      "name": "The Tower",
+      "arcana": "major",
+      "suit": null,
+      "number": 16,
+      "numeral": "XVI",
+      "subtitle": "THE FLASH OF UPHEAVAL",
+      "upright": "Đổ vỡ, biến động, thức tỉnh đột ngột, giải phóng",
+      "reversed": "Né tránh tai hoạ, trì hoãn sụp đổ, sợ thay đổi",
+      "keywords": [
+        "biến động",
+        "đổ vỡ",
+        "thức tỉnh"
+      ]
+    },
+    {
+      "id": "major-17-the-star",
+      "name": "The Star",
+      "arcana": "major",
+      "suit": null,
+      "number": 17,
+      "numeral": "XVII",
+      "subtitle": "THE PROMISE OF HOPE",
+      "upright": "Hy vọng, chữa lành, cảm hứng, thanh thản",
+      "reversed": "Mất niềm tin, nản lòng, mất kết nối",
+      "keywords": [
+        "hy vọng",
+        "chữa lành",
+        "niềm tin"
+      ]
+    },
+    {
+      "id": "major-18-the-moon",
+      "name": "The Moon",
+      "arcana": "major",
+      "suit": null,
+      "number": 18,
+      "numeral": "XVIII",
+      "subtitle": "THE LIGHT WITHIN SHADOW",
+      "upright": "Ảo ảnh, tiềm thức, trực giác, lo âu",
+      "reversed": "Sáng tỏ, vượt sợ hãi, giải toả nhầm lẫn",
+      "keywords": [
+        "ảo ảnh",
+        "tiềm thức",
+        "mộng mị"
+      ]
+    },
+    {
+      "id": "major-19-the-sun",
+      "name": "The Sun",
+      "arcana": "major",
+      "suit": null,
+      "number": 19,
+      "numeral": "XIX",
+      "subtitle": "THE JOY OF LIGHT",
+      "upright": "Niềm vui, thành công, sức sống, minh bạch",
+      "reversed": "Lạc quan thái quá, trì hoãn niềm vui",
+      "keywords": [
+        "niềm vui",
+        "thành công",
+        "sức sống"
+      ]
+    },
+    {
+      "id": "major-20-judgement",
+      "name": "Judgement",
+      "arcana": "major",
+      "suit": null,
+      "number": 20,
+      "numeral": "XX",
+      "subtitle": "THE CALL TO RISE",
+      "upright": "Thức tỉnh, phán xét, tái sinh, ơn gọi",
+      "reversed": "Nghi ngờ bản thân, chối bỏ tiếng gọi",
+      "keywords": [
+        "thức tỉnh",
+        "phán xét",
+        "đổi mới"
+      ]
+    },
+    {
+      "id": "major-21-the-world",
+      "name": "The World",
+      "arcana": "major",
+      "suit": null,
+      "number": 21,
+      "numeral": "XXI",
+      "subtitle": "THE COMPLETION OF ALL",
+      "upright": "Hoàn thành, viên mãn, hội nhập, thành tựu",
+      "reversed": "Dang dở, trì hoãn, thiếu kết thúc",
+      "keywords": [
+        "hoàn thành",
+        "viên mãn",
+        "trọn vẹn"
+      ]
+    },
+    {
+      "id": "wands-01",
+      "name": "Ace of Wands",
+      "arcana": "minor",
+      "suit": "wands",
+      "number": 1,
+      "numeral": "ACE",
+      "subtitle": "WANDS · FIRE",
+      "upright": "Khởi nguồn, tiềm năng mới, cơ hội",
+      "reversed": "Cơ hội bị bỏ lỡ, khởi đầu chệch hướng",
+      "keywords": [
+        "khởi nguồn",
+        "tiềm năng",
+        "fire"
+      ]
+    },
+    {
+      "id": "wands-02",
+      "name": "Two of Wands",
+      "arcana": "minor",
+      "suit": "wands",
+      "number": 2,
+      "numeral": "II",
+      "subtitle": "WANDS · FIRE",
+      "upright": "Cân bằng, lựa chọn, hợp tác",
+      "reversed": "Mất cân bằng, do dự, chia rẽ",
+      "keywords": [
+        "cân bằng",
+        "lựa chọn",
+        "fire"
+      ]
+    },
+    {
+      "id": "wands-03",
+      "name": "Three of Wands",
+      "arcana": "minor",
+      "suit": "wands",
+      "number": 3,
+      "numeral": "III",
+      "subtitle": "WANDS · FIRE",
+      "upright": "Phát triển, hợp lực, mở rộng",
+      "reversed": "Trì hoãn, thiếu phối hợp",
+      "keywords": [
+        "phát triển",
+        "hợp lực",
+        "fire"
+      ]
+    },
+    {
+      "id": "wands-04",
+      "name": "Four of Wands",
+      "arcana": "minor",
+      "suit": "wands",
+      "number": 4,
+      "numeral": "IV",
+      "subtitle": "WANDS · FIRE",
+      "upright": "Ổn định, nền tảng, an toàn",
+      "reversed": "Trì trệ, bám víu, bảo thủ",
+      "keywords": [
+        "ổn định",
+        "nền tảng",
+        "fire"
+      ]
+    },
+    {
+      "id": "wands-05",
+      "name": "Five of Wands",
+      "arcana": "minor",
+      "suit": "wands",
+      "number": 5,
+      "numeral": "V",
+      "subtitle": "WANDS · FIRE",
+      "upright": "Thử thách, xung đột, mất mát",
+      "reversed": "Vượt khó, hoà giải, phục hồi",
+      "keywords": [
+        "thử thách",
+        "xung đột",
+        "fire"
+      ]
+    },
+    {
+      "id": "wands-06",
+      "name": "Six of Wands",
+      "arcana": "minor",
+      "suit": "wands",
+      "number": 6,
+      "numeral": "VI",
+      "subtitle": "WANDS · FIRE",
+      "upright": "Hoà hợp, tiến bộ, tương trợ",
+      "reversed": "Trì hoãn, mất cân đối",
+      "keywords": [
+        "hoà hợp",
+        "tiến bộ",
+        "fire"
+      ]
+    },
+    {
+      "id": "wands-07",
+      "name": "Seven of Wands",
+      "arcana": "minor",
+      "suit": "wands",
+      "number": 7,
+      "numeral": "VII",
+      "subtitle": "WANDS · FIRE",
+      "upright": "Kiên trì, đánh giá, chiến lược",
+      "reversed": "Hoài nghi, buông xuôi",
+      "keywords": [
+        "kiên trì",
+        "chiến lược",
+        "fire"
+      ]
+    },
+    {
+      "id": "wands-08",
+      "name": "Eight of Wands",
+      "arcana": "minor",
+      "suit": "wands",
+      "number": 8,
+      "numeral": "VIII",
+      "subtitle": "WANDS · FIRE",
+      "upright": "Chuyển động, nỗ lực, tiến nhanh",
+      "reversed": "Trì trệ, phân tán, chậm trễ",
+      "keywords": [
+        "chuyển động",
+        "nỗ lực",
+        "fire"
+      ]
+    },
+    {
+      "id": "wands-09",
+      "name": "Nine of Wands",
+      "arcana": "minor",
+      "suit": "wands",
+      "number": 9,
+      "numeral": "IX",
+      "subtitle": "WANDS · FIRE",
+      "upright": "Gần đích, bền bỉ, cảnh giác",
+      "reversed": "Kiệt sức, lo âu, phòng thủ",
+      "keywords": [
+        "bền bỉ",
+        "gần đích",
+        "fire"
+      ]
+    },
+    {
+      "id": "wands-10",
+      "name": "Ten of Wands",
+      "arcana": "minor",
+      "suit": "wands",
+      "number": 10,
+      "numeral": "X",
+      "subtitle": "WANDS · FIRE",
+      "upright": "Hoàn tất, gánh nặng, mãn nguyện",
+      "reversed": "Quá tải, trách nhiệm dồn nén",
+      "keywords": [
+        "hoàn tất",
+        "trọn vẹn",
+        "fire"
+      ]
+    },
+    {
+      "id": "wands-11",
+      "name": "Page of Wands",
+      "arcana": "minor",
+      "suit": "wands",
+      "number": 11,
+      "numeral": "PAGE",
+      "subtitle": "WANDS · FIRE",
+      "upright": "Học hỏi, tin tức, tò mò",
+      "reversed": "Non nớt, phân tâm, trì hoãn",
+      "keywords": [
+        "học hỏi",
+        "khám phá",
+        "fire"
+      ]
+    },
+    {
+      "id": "wands-12",
+      "name": "Knight of Wands",
+      "arcana": "minor",
+      "suit": "wands",
+      "number": 12,
+      "numeral": "KNIGHT",
+      "subtitle": "WANDS · FIRE",
+      "upright": "Hành động, dấn thân, theo đuổi",
+      "reversed": "Bốc đồng, thiếu định hướng",
+      "keywords": [
+        "hành động",
+        "dấn thân",
+        "fire"
+      ]
+    },
+    {
+      "id": "wands-13",
+      "name": "Queen of Wands",
+      "arcana": "minor",
+      "suit": "wands",
+      "number": 13,
+      "numeral": "QUEEN",
+      "subtitle": "WANDS · FIRE",
+      "upright": "Thấu cảm, làm chủ, chín chắn",
+      "reversed": "Che giấu, mất cân bằng cảm xúc",
+      "keywords": [
+        "thấu cảm",
+        "làm chủ",
+        "fire"
+      ]
+    },
+    {
+      "id": "wands-14",
+      "name": "King of Wands",
+      "arcana": "minor",
+      "suit": "wands",
+      "number": 14,
+      "numeral": "KING",
+      "subtitle": "WANDS · FIRE",
+      "upright": "Lãnh đạo, làm chủ hoàn toàn, trách nhiệm",
+      "reversed": "Lạm quyền, cứng nhắc, độc đoán",
+      "keywords": [
+        "lãnh đạo",
+        "làm chủ",
+        "fire"
+      ]
+    },
+    {
+      "id": "cups-01",
+      "name": "Ace of Cups",
+      "arcana": "minor",
+      "suit": "cups",
+      "number": 1,
+      "numeral": "ACE",
+      "subtitle": "CUPS · WATER",
+      "upright": "Khởi nguồn, tiềm năng mới, cơ hội",
+      "reversed": "Cơ hội bị bỏ lỡ, khởi đầu chệch hướng",
+      "keywords": [
+        "khởi nguồn",
+        "tiềm năng",
+        "water"
+      ]
+    },
+    {
+      "id": "cups-02",
+      "name": "Two of Cups",
+      "arcana": "minor",
+      "suit": "cups",
+      "number": 2,
+      "numeral": "II",
+      "subtitle": "CUPS · WATER",
+      "upright": "Cân bằng, lựa chọn, hợp tác",
+      "reversed": "Mất cân bằng, do dự, chia rẽ",
+      "keywords": [
+        "cân bằng",
+        "lựa chọn",
+        "water"
+      ]
+    },
+    {
+      "id": "cups-03",
+      "name": "Three of Cups",
+      "arcana": "minor",
+      "suit": "cups",
+      "number": 3,
+      "numeral": "III",
+      "subtitle": "CUPS · WATER",
+      "upright": "Phát triển, hợp lực, mở rộng",
+      "reversed": "Trì hoãn, thiếu phối hợp",
+      "keywords": [
+        "phát triển",
+        "hợp lực",
+        "water"
+      ]
+    },
+    {
+      "id": "cups-04",
+      "name": "Four of Cups",
+      "arcana": "minor",
+      "suit": "cups",
+      "number": 4,
+      "numeral": "IV",
+      "subtitle": "CUPS · WATER",
+      "upright": "Ổn định, nền tảng, an toàn",
+      "reversed": "Trì trệ, bám víu, bảo thủ",
+      "keywords": [
+        "ổn định",
+        "nền tảng",
+        "water"
+      ]
+    },
+    {
+      "id": "cups-05",
+      "name": "Five of Cups",
+      "arcana": "minor",
+      "suit": "cups",
+      "number": 5,
+      "numeral": "V",
+      "subtitle": "CUPS · WATER",
+      "upright": "Thử thách, xung đột, mất mát",
+      "reversed": "Vượt khó, hoà giải, phục hồi",
+      "keywords": [
+        "thử thách",
+        "xung đột",
+        "water"
+      ]
+    },
+    {
+      "id": "cups-06",
+      "name": "Six of Cups",
+      "arcana": "minor",
+      "suit": "cups",
+      "number": 6,
+      "numeral": "VI",
+      "subtitle": "CUPS · WATER",
+      "upright": "Hoà hợp, tiến bộ, tương trợ",
+      "reversed": "Trì hoãn, mất cân đối",
+      "keywords": [
+        "hoà hợp",
+        "tiến bộ",
+        "water"
+      ]
+    },
+    {
+      "id": "cups-07",
+      "name": "Seven of Cups",
+      "arcana": "minor",
+      "suit": "cups",
+      "number": 7,
+      "numeral": "VII",
+      "subtitle": "CUPS · WATER",
+      "upright": "Kiên trì, đánh giá, chiến lược",
+      "reversed": "Hoài nghi, buông xuôi",
+      "keywords": [
+        "kiên trì",
+        "chiến lược",
+        "water"
+      ]
+    },
+    {
+      "id": "cups-08",
+      "name": "Eight of Cups",
+      "arcana": "minor",
+      "suit": "cups",
+      "number": 8,
+      "numeral": "VIII",
+      "subtitle": "CUPS · WATER",
+      "upright": "Chuyển động, nỗ lực, tiến nhanh",
+      "reversed": "Trì trệ, phân tán, chậm trễ",
+      "keywords": [
+        "chuyển động",
+        "nỗ lực",
+        "water"
+      ]
+    },
+    {
+      "id": "cups-09",
+      "name": "Nine of Cups",
+      "arcana": "minor",
+      "suit": "cups",
+      "number": 9,
+      "numeral": "IX",
+      "subtitle": "CUPS · WATER",
+      "upright": "Gần đích, bền bỉ, cảnh giác",
+      "reversed": "Kiệt sức, lo âu, phòng thủ",
+      "keywords": [
+        "bền bỉ",
+        "gần đích",
+        "water"
+      ]
+    },
+    {
+      "id": "cups-10",
+      "name": "Ten of Cups",
+      "arcana": "minor",
+      "suit": "cups",
+      "number": 10,
+      "numeral": "X",
+      "subtitle": "CUPS · WATER",
+      "upright": "Hoàn tất, gánh nặng, mãn nguyện",
+      "reversed": "Quá tải, trách nhiệm dồn nén",
+      "keywords": [
+        "hoàn tất",
+        "trọn vẹn",
+        "water"
+      ]
+    },
+    {
+      "id": "cups-11",
+      "name": "Page of Cups",
+      "arcana": "minor",
+      "suit": "cups",
+      "number": 11,
+      "numeral": "PAGE",
+      "subtitle": "CUPS · WATER",
+      "upright": "Học hỏi, tin tức, tò mò",
+      "reversed": "Non nớt, phân tâm, trì hoãn",
+      "keywords": [
+        "học hỏi",
+        "khám phá",
+        "water"
+      ]
+    },
+    {
+      "id": "cups-12",
+      "name": "Knight of Cups",
+      "arcana": "minor",
+      "suit": "cups",
+      "number": 12,
+      "numeral": "KNIGHT",
+      "subtitle": "CUPS · WATER",
+      "upright": "Hành động, dấn thân, theo đuổi",
+      "reversed": "Bốc đồng, thiếu định hướng",
+      "keywords": [
+        "hành động",
+        "dấn thân",
+        "water"
+      ]
+    },
+    {
+      "id": "cups-13",
+      "name": "Queen of Cups",
+      "arcana": "minor",
+      "suit": "cups",
+      "number": 13,
+      "numeral": "QUEEN",
+      "subtitle": "CUPS · WATER",
+      "upright": "Thấu cảm, làm chủ, chín chắn",
+      "reversed": "Che giấu, mất cân bằng cảm xúc",
+      "keywords": [
+        "thấu cảm",
+        "làm chủ",
+        "water"
+      ]
+    },
+    {
+      "id": "cups-14",
+      "name": "King of Cups",
+      "arcana": "minor",
+      "suit": "cups",
+      "number": 14,
+      "numeral": "KING",
+      "subtitle": "CUPS · WATER",
+      "upright": "Lãnh đạo, làm chủ hoàn toàn, trách nhiệm",
+      "reversed": "Lạm quyền, cứng nhắc, độc đoán",
+      "keywords": [
+        "lãnh đạo",
+        "làm chủ",
+        "water"
+      ]
+    },
+    {
+      "id": "swords-01",
+      "name": "Ace of Swords",
+      "arcana": "minor",
+      "suit": "swords",
+      "number": 1,
+      "numeral": "ACE",
+      "subtitle": "SWORDS · AIR",
+      "upright": "Khởi nguồn, tiềm năng mới, cơ hội",
+      "reversed": "Cơ hội bị bỏ lỡ, khởi đầu chệch hướng",
+      "keywords": [
+        "khởi nguồn",
+        "tiềm năng",
+        "air"
+      ]
+    },
+    {
+      "id": "swords-02",
+      "name": "Two of Swords",
+      "arcana": "minor",
+      "suit": "swords",
+      "number": 2,
+      "numeral": "II",
+      "subtitle": "SWORDS · AIR",
+      "upright": "Cân bằng, lựa chọn, hợp tác",
+      "reversed": "Mất cân bằng, do dự, chia rẽ",
+      "keywords": [
+        "cân bằng",
+        "lựa chọn",
+        "air"
+      ]
+    },
+    {
+      "id": "swords-03",
+      "name": "Three of Swords",
+      "arcana": "minor",
+      "suit": "swords",
+      "number": 3,
+      "numeral": "III",
+      "subtitle": "SWORDS · AIR",
+      "upright": "Phát triển, hợp lực, mở rộng",
+      "reversed": "Trì hoãn, thiếu phối hợp",
+      "keywords": [
+        "phát triển",
+        "hợp lực",
+        "air"
+      ]
+    },
+    {
+      "id": "swords-04",
+      "name": "Four of Swords",
+      "arcana": "minor",
+      "suit": "swords",
+      "number": 4,
+      "numeral": "IV",
+      "subtitle": "SWORDS · AIR",
+      "upright": "Ổn định, nền tảng, an toàn",
+      "reversed": "Trì trệ, bám víu, bảo thủ",
+      "keywords": [
+        "ổn định",
+        "nền tảng",
+        "air"
+      ]
+    },
+    {
+      "id": "swords-05",
+      "name": "Five of Swords",
+      "arcana": "minor",
+      "suit": "swords",
+      "number": 5,
+      "numeral": "V",
+      "subtitle": "SWORDS · AIR",
+      "upright": "Thử thách, xung đột, mất mát",
+      "reversed": "Vượt khó, hoà giải, phục hồi",
+      "keywords": [
+        "thử thách",
+        "xung đột",
+        "air"
+      ]
+    },
+    {
+      "id": "swords-06",
+      "name": "Six of Swords",
+      "arcana": "minor",
+      "suit": "swords",
+      "number": 6,
+      "numeral": "VI",
+      "subtitle": "SWORDS · AIR",
+      "upright": "Hoà hợp, tiến bộ, tương trợ",
+      "reversed": "Trì hoãn, mất cân đối",
+      "keywords": [
+        "hoà hợp",
+        "tiến bộ",
+        "air"
+      ]
+    },
+    {
+      "id": "swords-07",
+      "name": "Seven of Swords",
+      "arcana": "minor",
+      "suit": "swords",
+      "number": 7,
+      "numeral": "VII",
+      "subtitle": "SWORDS · AIR",
+      "upright": "Kiên trì, đánh giá, chiến lược",
+      "reversed": "Hoài nghi, buông xuôi",
+      "keywords": [
+        "kiên trì",
+        "chiến lược",
+        "air"
+      ]
+    },
+    {
+      "id": "swords-08",
+      "name": "Eight of Swords",
+      "arcana": "minor",
+      "suit": "swords",
+      "number": 8,
+      "numeral": "VIII",
+      "subtitle": "SWORDS · AIR",
+      "upright": "Chuyển động, nỗ lực, tiến nhanh",
+      "reversed": "Trì trệ, phân tán, chậm trễ",
+      "keywords": [
+        "chuyển động",
+        "nỗ lực",
+        "air"
+      ]
+    },
+    {
+      "id": "swords-09",
+      "name": "Nine of Swords",
+      "arcana": "minor",
+      "suit": "swords",
+      "number": 9,
+      "numeral": "IX",
+      "subtitle": "SWORDS · AIR",
+      "upright": "Gần đích, bền bỉ, cảnh giác",
+      "reversed": "Kiệt sức, lo âu, phòng thủ",
+      "keywords": [
+        "bền bỉ",
+        "gần đích",
+        "air"
+      ]
+    },
+    {
+      "id": "swords-10",
+      "name": "Ten of Swords",
+      "arcana": "minor",
+      "suit": "swords",
+      "number": 10,
+      "numeral": "X",
+      "subtitle": "SWORDS · AIR",
+      "upright": "Hoàn tất, gánh nặng, mãn nguyện",
+      "reversed": "Quá tải, trách nhiệm dồn nén",
+      "keywords": [
+        "hoàn tất",
+        "trọn vẹn",
+        "air"
+      ]
+    },
+    {
+      "id": "swords-11",
+      "name": "Page of Swords",
+      "arcana": "minor",
+      "suit": "swords",
+      "number": 11,
+      "numeral": "PAGE",
+      "subtitle": "SWORDS · AIR",
+      "upright": "Học hỏi, tin tức, tò mò",
+      "reversed": "Non nớt, phân tâm, trì hoãn",
+      "keywords": [
+        "học hỏi",
+        "khám phá",
+        "air"
+      ]
+    },
+    {
+      "id": "swords-12",
+      "name": "Knight of Swords",
+      "arcana": "minor",
+      "suit": "swords",
+      "number": 12,
+      "numeral": "KNIGHT",
+      "subtitle": "SWORDS · AIR",
+      "upright": "Hành động, dấn thân, theo đuổi",
+      "reversed": "Bốc đồng, thiếu định hướng",
+      "keywords": [
+        "hành động",
+        "dấn thân",
+        "air"
+      ]
+    },
+    {
+      "id": "swords-13",
+      "name": "Queen of Swords",
+      "arcana": "minor",
+      "suit": "swords",
+      "number": 13,
+      "numeral": "QUEEN",
+      "subtitle": "SWORDS · AIR",
+      "upright": "Thấu cảm, làm chủ, chín chắn",
+      "reversed": "Che giấu, mất cân bằng cảm xúc",
+      "keywords": [
+        "thấu cảm",
+        "làm chủ",
+        "air"
+      ]
+    },
+    {
+      "id": "swords-14",
+      "name": "King of Swords",
+      "arcana": "minor",
+      "suit": "swords",
+      "number": 14,
+      "numeral": "KING",
+      "subtitle": "SWORDS · AIR",
+      "upright": "Lãnh đạo, làm chủ hoàn toàn, trách nhiệm",
+      "reversed": "Lạm quyền, cứng nhắc, độc đoán",
+      "keywords": [
+        "lãnh đạo",
+        "làm chủ",
+        "air"
+      ]
+    },
+    {
+      "id": "pentacles-01",
+      "name": "Ace of Pentacles",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "number": 1,
+      "numeral": "ACE",
+      "subtitle": "PENTACLES · EARTH",
+      "upright": "Khởi nguồn, tiềm năng mới, cơ hội",
+      "reversed": "Cơ hội bị bỏ lỡ, khởi đầu chệch hướng",
+      "keywords": [
+        "khởi nguồn",
+        "tiềm năng",
+        "earth"
+      ]
+    },
+    {
+      "id": "pentacles-02",
+      "name": "Two of Pentacles",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "number": 2,
+      "numeral": "II",
+      "subtitle": "PENTACLES · EARTH",
+      "upright": "Cân bằng, lựa chọn, hợp tác",
+      "reversed": "Mất cân bằng, do dự, chia rẽ",
+      "keywords": [
+        "cân bằng",
+        "lựa chọn",
+        "earth"
+      ]
+    },
+    {
+      "id": "pentacles-03",
+      "name": "Three of Pentacles",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "number": 3,
+      "numeral": "III",
+      "subtitle": "PENTACLES · EARTH",
+      "upright": "Phát triển, hợp lực, mở rộng",
+      "reversed": "Trì hoãn, thiếu phối hợp",
+      "keywords": [
+        "phát triển",
+        "hợp lực",
+        "earth"
+      ]
+    },
+    {
+      "id": "pentacles-04",
+      "name": "Four of Pentacles",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "number": 4,
+      "numeral": "IV",
+      "subtitle": "PENTACLES · EARTH",
+      "upright": "Ổn định, nền tảng, an toàn",
+      "reversed": "Trì trệ, bám víu, bảo thủ",
+      "keywords": [
+        "ổn định",
+        "nền tảng",
+        "earth"
+      ]
+    },
+    {
+      "id": "pentacles-05",
+      "name": "Five of Pentacles",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "number": 5,
+      "numeral": "V",
+      "subtitle": "PENTACLES · EARTH",
+      "upright": "Thử thách, xung đột, mất mát",
+      "reversed": "Vượt khó, hoà giải, phục hồi",
+      "keywords": [
+        "thử thách",
+        "xung đột",
+        "earth"
+      ]
+    },
+    {
+      "id": "pentacles-06",
+      "name": "Six of Pentacles",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "number": 6,
+      "numeral": "VI",
+      "subtitle": "PENTACLES · EARTH",
+      "upright": "Hoà hợp, tiến bộ, tương trợ",
+      "reversed": "Trì hoãn, mất cân đối",
+      "keywords": [
+        "hoà hợp",
+        "tiến bộ",
+        "earth"
+      ]
+    },
+    {
+      "id": "pentacles-07",
+      "name": "Seven of Pentacles",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "number": 7,
+      "numeral": "VII",
+      "subtitle": "PENTACLES · EARTH",
+      "upright": "Kiên trì, đánh giá, chiến lược",
+      "reversed": "Hoài nghi, buông xuôi",
+      "keywords": [
+        "kiên trì",
+        "chiến lược",
+        "earth"
+      ]
+    },
+    {
+      "id": "pentacles-08",
+      "name": "Eight of Pentacles",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "number": 8,
+      "numeral": "VIII",
+      "subtitle": "PENTACLES · EARTH",
+      "upright": "Chuyển động, nỗ lực, tiến nhanh",
+      "reversed": "Trì trệ, phân tán, chậm trễ",
+      "keywords": [
+        "chuyển động",
+        "nỗ lực",
+        "earth"
+      ]
+    },
+    {
+      "id": "pentacles-09",
+      "name": "Nine of Pentacles",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "number": 9,
+      "numeral": "IX",
+      "subtitle": "PENTACLES · EARTH",
+      "upright": "Gần đích, bền bỉ, cảnh giác",
+      "reversed": "Kiệt sức, lo âu, phòng thủ",
+      "keywords": [
+        "bền bỉ",
+        "gần đích",
+        "earth"
+      ]
+    },
+    {
+      "id": "pentacles-10",
+      "name": "Ten of Pentacles",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "number": 10,
+      "numeral": "X",
+      "subtitle": "PENTACLES · EARTH",
+      "upright": "Hoàn tất, gánh nặng, mãn nguyện",
+      "reversed": "Quá tải, trách nhiệm dồn nén",
+      "keywords": [
+        "hoàn tất",
+        "trọn vẹn",
+        "earth"
+      ]
+    },
+    {
+      "id": "pentacles-11",
+      "name": "Page of Pentacles",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "number": 11,
+      "numeral": "PAGE",
+      "subtitle": "PENTACLES · EARTH",
+      "upright": "Học hỏi, tin tức, tò mò",
+      "reversed": "Non nớt, phân tâm, trì hoãn",
+      "keywords": [
+        "học hỏi",
+        "khám phá",
+        "earth"
+      ]
+    },
+    {
+      "id": "pentacles-12",
+      "name": "Knight of Pentacles",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "number": 12,
+      "numeral": "KNIGHT",
+      "subtitle": "PENTACLES · EARTH",
+      "upright": "Hành động, dấn thân, theo đuổi",
+      "reversed": "Bốc đồng, thiếu định hướng",
+      "keywords": [
+        "hành động",
+        "dấn thân",
+        "earth"
+      ]
+    },
+    {
+      "id": "pentacles-13",
+      "name": "Queen of Pentacles",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "number": 13,
+      "numeral": "QUEEN",
+      "subtitle": "PENTACLES · EARTH",
+      "upright": "Thấu cảm, làm chủ, chín chắn",
+      "reversed": "Che giấu, mất cân bằng cảm xúc",
+      "keywords": [
+        "thấu cảm",
+        "làm chủ",
+        "earth"
+      ]
+    },
+    {
+      "id": "pentacles-14",
+      "name": "King of Pentacles",
+      "arcana": "minor",
+      "suit": "pentacles",
+      "number": 14,
+      "numeral": "KING",
+      "subtitle": "PENTACLES · EARTH",
+      "upright": "Lãnh đạo, làm chủ hoàn toàn, trách nhiệm",
+      "reversed": "Lạm quyền, cứng nhắc, độc đoán",
+      "keywords": [
+        "lãnh đạo",
+        "làm chủ",
+        "earth"
+      ]
+    }
+  ]
+}

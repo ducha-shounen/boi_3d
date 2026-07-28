@@ -1,0 +1,1967 @@
+/* ============================================================
+   FONT — phải hỗ trợ ĐẦY ĐỦ tiếng Việt
+   ============================================================
+   Trước đây dùng 'Iowan Old Style', Georgia. Cả hai đều THIẾU khối
+   Latin Extended Additional (U+1EA0–U+1EF9) — nơi chứa phần lớn chữ
+   tiếng Việt có dấu (ố, ầ, ế, ộ, ữ…). Trình duyệt phải ghép nguyên âm
+   với dấu rời, nên chữ hiện ra thành "xuô´ng", "râ´t", "thâ`m".
+
+   Các font dưới đây đều có đủ glyph tiếng Việt dựng sẵn:
+     Cambria / Constantia          — Windows (đi kèm Office & Windows)
+     Charter / Palatino Linotype   — macOS & Windows
+     Noto Serif / Liberation Serif — Linux
+   Đừng thêm font nào vào đầu danh sách mà chưa kiểm tra nó có dấu
+   tiếng Việt, nếu không lỗi cũ sẽ quay lại. */
+:root {
+  --font-serif: Cambria, Constantia, Charter, 'Palatino Linotype', 'Book Antiqua',
+    'Noto Serif', 'Liberation Serif', 'Times New Roman', serif;
+  --font-sans: 'Segoe UI', system-ui, -apple-system, 'Noto Sans',
+    'Liberation Sans', Arial, sans-serif;
+}
+
+* {
+  margin: 0;
+  box-sizing: border-box;
+}
+html,
+body,
+#root,
+.app {
+  height: 100%;
+}
+body {
+  /* Màu nền đặt RIÊNG chứ không gộp vào shorthand: dạng shorthand với gradient
+     sẽ reset background-color về transparent, và iOS Safari lấy đúng giá trị đó
+     để nhuộm hai dải hệ thống → ra màu trắng. Trùng với theme-color trong
+     index.html, đổi một chỗ thì đổi cả hai. */
+  background-color: #04040c;
+  background-image: radial-gradient(
+    120% 90% at 50% 32%,
+    #171a3a 0%,
+    #0a0b1e 52%,
+    #04040c 100%
+  );
+  color: #e9e6f5;
+  font-family: var(--font-serif);
+  overflow: hidden;
+}
+.app {
+  position: relative;
+}
+/* ── Thứ tự chồng lớp, giữ tập trung ở đây cho khỏi đá nhau ──
+     0   canvas 3D
+     20  .trang       (các trang phụ: hồ sơ / lịch sử / quản trị)
+     23  .doc-bai     (mạch đọc kết quả — DƯỚI dải kính, để chữ chui xuống
+                      dưới header thay vì đè lên tiêu đề ASTRA)
+     24  .header-nen  (dải kính, phải nằm TRÊN .trang mới thấy)
+     25  .ui          (tiêu đề, các bảng nổi — trên .trang)
+     26  .chat-nen    (nền mờ sau tấm chat mobile)
+     27  .chat-khung  (khung hội thoại)
+     28  .chat-nut    (nút nổi, phải trên khung mới bấm đóng được)
+     30  .nav         (điều hướng, luôn trên cùng dải header)
+     40  .auth-wrap   (màn đăng nhập, che hết)                        */
+.ui {
+  position: fixed;
+  pointer-events: none;
+  /* Canvas 3D nằm SAU các lớp .ui trong DOM (RitualPage render nó), nên nếu
+     không đặt tầng thì canvas sẽ đè lên tiêu đề và các bảng thông tin. */
+  z-index: 25;
+}
+/* Canvas do R3F tạo — ghim xuống đáy chồng lớp, phủ toàn màn hình. */
+.app > div > canvas,
+.app canvas {
+  position: relative;
+  z-index: 0;
+}
+.top {
+  top: 22px;
+  left: 32px;
+}
+.brand {
+  letter-spacing: 0.34em;
+  color: #f0dfa6;
+  font-size: 28px;
+}
+.sub {
+  margin-top: 6px;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  font-size: 11px;
+  color: #7f88ad;
+  font-family: var(--font-sans);
+}
+/* ─── thanh chọn bài ─── */
+.deck {
+  bottom: 34px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  pointer-events: auto;
+  background: rgba(8, 9, 22, 0.55);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(217, 190, 118, 0.22);
+  border-radius: 18px;
+  padding: 8px;
+  max-width: 92vw;
+}
+.deck button {
+  font-family: var(--font-sans);
+  color: #e9e6f5;
+  background: transparent;
+  border: 1px solid rgba(217, 190, 118, 0.28);
+  border-radius: 12px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.deck button:hover {
+  border-color: #d9be76;
+  color: #f0dfa6;
+}
+.deck .nav {
+  width: 42px;
+  font-size: 14px;
+}
+.deck .label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 200px;
+  padding: 6px 18px;
+}
+.deck .label-name {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  color: #f0dfa6;
+  letter-spacing: 0.04em;
+}
+.deck .label-sub {
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #8b93b8;
+}
+.deck .divider {
+  width: 1px;
+  background: rgba(217, 190, 118, 0.18);
+  margin: 4px 2px;
+}
+.deck .pill {
+  font-size: 12px;
+  padding: 0 16px;
+}
+
+/* ─── lưới chọn bài ─── */
+.grid-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 4, 12, 0.72);
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+}
+.grid-panel {
+  width: min(1040px, 94vw);
+  height: min(82vh, 900px);
+  display: flex;
+  flex-direction: column;
+  background: rgba(10, 11, 26, 0.92);
+  border: 1px solid rgba(217, 190, 118, 0.25);
+  border-radius: 18px;
+  padding: 18px;
+}
+.grid-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  font-family: var(--font-serif);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  font-size: 13px;
+  color: #f0dfa6;
+}
+.grid-head .pill {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: #e9e6f5;
+  background: transparent;
+  border: 1px solid rgba(217, 190, 118, 0.3);
+  border-radius: 999px;
+  padding: 7px 16px;
+  cursor: pointer;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.grid-head .pill:hover {
+  border-color: #d9be76;
+  color: #f0dfa6;
+}
+.grid-scroll {
+  flex: 1;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 12px;
+  padding-right: 6px;
+}
+.grid-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 6px 4px 8px;
+  cursor: pointer;
+}
+.grid-cell:hover {
+  border-color: rgba(217, 190, 118, 0.4);
+  background: rgba(217, 190, 118, 0.06);
+}
+.grid-cell.active {
+  border-color: #d9be76;
+  background: rgba(217, 190, 118, 0.12);
+}
+.thumb-canvas {
+  width: 78px;
+  height: auto;
+  border-radius: 7px;
+  display: block;
+}
+.grid-cell-name {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  line-height: 1.25;
+  text-align: center;
+  color: #b7bcd8;
+}
+.disclaimer {
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, 90vw);
+  text-align: center;
+  font-family: var(--font-sans);
+  font-size: 10px;
+  line-height: 1.5;
+  color: #5c6486;
+}
+
+/* ─── chuyển chế độ ─── */
+.mode-switch {
+  top: 24px;
+  right: 32px;
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+  background: rgba(8, 9, 22, 0.5);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(217, 190, 118, 0.2);
+  border-radius: 999px;
+  padding: 5px;
+}
+.mode-tab {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: #a9afce;
+  background: transparent;
+  border: none;
+  border-radius: 999px;
+  padding: 7px 16px;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+.mode-tab:hover {
+  color: #f0dfa6;
+}
+.mode-tab.active {
+  color: #0a0b1e;
+  background: linear-gradient(135deg, #f2dfa0, #caa657);
+}
+
+/* ─── bảng nghi thức ─── */
+.ritual-panel {
+  bottom: 34px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(760px, 94vw);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.ritual-panel > * {
+  pointer-events: auto;
+}
+.ritual-idle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.ritual-hint {
+  font-size: 13px;
+  color: #b7bcd8;
+  letter-spacing: 0.04em;
+}
+.ritual-cta {
+  font-family: var(--font-serif);
+  font-size: 17px;
+  letter-spacing: 0.14em;
+  color: #0a0b1e;
+  background: linear-gradient(135deg, #f6e6b0, #caa657);
+  border: none;
+  border-radius: 999px;
+  padding: 13px 40px;
+  cursor: pointer;
+  box-shadow: 0 6px 30px rgba(217, 190, 118, 0.35);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.ritual-cta:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 38px rgba(217, 190, 118, 0.5);
+}
+.ritual-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #c9cee8;
+  background: rgba(8, 9, 22, 0.55);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(217, 190, 118, 0.22);
+  border-radius: 999px;
+  padding: 10px 22px;
+}
+.ritual-status .move-name {
+  color: #f0dfa6;
+  letter-spacing: 0.06em;
+  text-transform: none;
+}
+.ritual-status .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f0dfa6;
+  animation: pulse-dot 1.1s ease-in-out infinite;
+}
+@keyframes pulse-dot {
+  0%, 100% { opacity: 0.35; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+.ritual-reading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+.slots {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  justify-content: center;
+}
+.slot {
+  flex: 1;
+  max-width: 220px;
+  min-height: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+  background: rgba(8, 9, 22, 0.55);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(217, 190, 118, 0.16);
+  border-radius: 14px;
+  padding: 10px 12px;
+  transition: border-color 0.2s, background 0.2s;
+}
+.slot.open {
+  border-color: rgba(217, 190, 118, 0.5);
+  background: rgba(23, 22, 46, 0.7);
+}
+.slot-label {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #8b93b8;
+}
+.slot-card {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  color: #f0dfa6;
+  letter-spacing: 0.02em;
+}
+.slot-card.muted {
+  font-size: 12px;
+  color: #6a7196;
+  font-style: italic;
+}
+.slot-meaning {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 1.4;
+  color: #b7bcd8;
+}
+.ritual-actions {
+  display: flex;
+  gap: 10px;
+}
+.ritual-panel .pill {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: #e9e6f5;
+  background: rgba(8, 9, 22, 0.55);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(217, 190, 118, 0.28);
+  border-radius: 999px;
+  padding: 9px 20px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.ritual-panel .pill:hover {
+  border-color: #d9be76;
+  color: #f0dfa6;
+}
+
+/* ─── bảng demo hiệu ứng ─── */
+.demo-panel {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: rgba(8, 9, 22, 0.62);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(217, 190, 118, 0.22);
+  border-radius: 16px;
+  padding: 14px 16px;
+}
+.demo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  color: #b7bcd8;
+}
+.demo-head b {
+  color: #f0dfa6;
+  font-weight: 600;
+}
+.demo-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 7px;
+}
+.demo-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  text-align: left;
+  color: #c9cee8;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(217, 190, 118, 0.16);
+  border-radius: 10px;
+  padding: 8px 10px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.demo-btn:hover {
+  border-color: rgba(217, 190, 118, 0.5);
+  color: #f0dfa6;
+}
+.demo-btn.active {
+  border-color: #d9be76;
+  color: #0a0b1e;
+  background: linear-gradient(135deg, #f2dfa0, #caa657);
+}
+.demo-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  background: rgba(0, 0, 0, 0.28);
+  color: inherit;
+}
+@media (max-width: 640px) {
+  .demo-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* ═══════════════ LUỒNG XEM BÀI HOÀN CHỈNH ═══════════════ */
+
+/* ─── HOME: mời chạm vào bộ bài ─── */
+.home-hint {
+  bottom: 60px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  pointer-events: none;
+}
+.home-cta {
+  pointer-events: auto;
+  font-family: var(--font-serif);
+  font-size: 17px;
+  letter-spacing: 0.14em;
+  color: #0a0b1e;
+  background: linear-gradient(135deg, #f6e6b0, #caa657);
+  border: none;
+  border-radius: 999px;
+  padding: 13px 40px;
+  cursor: pointer;
+  box-shadow: 0 6px 30px rgba(217, 190, 118, 0.35);
+  transition: transform 0.15s, box-shadow 0.15s;
+  animation: cta-breathe 2.8s ease-in-out infinite;
+}
+.home-cta:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 38px rgba(217, 190, 118, 0.55);
+}
+@keyframes cta-breathe {
+  0%, 100% { box-shadow: 0 6px 30px rgba(217, 190, 118, 0.3); }
+  50% { box-shadow: 0 6px 46px rgba(217, 190, 118, 0.6); }
+}
+.home-sub {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #8b93b8;
+}
+
+/* ─── POPUP MÂY: điều câu hỏi ─── */
+.cloud-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(
+    80% 60% at 50% 45%,
+    rgba(20, 22, 55, 0.55),
+    rgba(4, 4, 12, 0.82)
+  );
+  backdrop-filter: blur(4px);
+  pointer-events: auto;
+  animation: fade-in 0.25s ease;
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.cloud {
+  position: relative;
+  width: min(560px, 92vw);
+  animation: cloud-rise 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes cloud-rise {
+  from { opacity: 0; transform: translateY(24px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.cloud-inner {
+  position: relative;
+  z-index: 1;
+  background: linear-gradient(180deg, #fdfcff, #eef0fb);
+  border-radius: 26px;
+  padding: 30px 34px 26px;
+  box-shadow: 0 24px 70px rgba(20, 24, 60, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  color: #2a2c48;
+  text-align: center;
+}
+.cloud-title {
+  font-family: var(--font-serif);
+  font-size: 22px;
+  letter-spacing: 0.06em;
+  color: #3a2d5e;
+}
+.cloud-sub {
+  margin-top: 6px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  color: #6b6e93;
+}
+.cloud-input {
+  margin-top: 16px;
+  width: 100%;
+  resize: none;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 1.5;
+  color: #2a2c48;
+  background: rgba(255, 255, 255, 0.75);
+  border: 1.5px solid rgba(150, 140, 200, 0.4);
+  border-radius: 18px;
+  padding: 12px 16px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.cloud-input:focus {
+  border-color: #a58fd8;
+  box-shadow: 0 0 0 4px rgba(165, 143, 216, 0.18);
+}
+.cloud-input::placeholder {
+  color: #9a9cba;
+  font-style: italic;
+}
+.cloud-suggest {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  justify-content: center;
+}
+.suggest-chip {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  color: #55507a;
+  background: rgba(150, 140, 200, 0.12);
+  border: 1px solid rgba(150, 140, 200, 0.28);
+  border-radius: 999px;
+  padding: 6px 12px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.suggest-chip:hover {
+  background: rgba(150, 140, 200, 0.22);
+  border-color: #a58fd8;
+  color: #3a2d5e;
+}
+.cloud-actions {
+  margin-top: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.cloud-skip {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  color: #6b6e93;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cloud-skip:hover { color: #3a2d5e; }
+.cloud-cta {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  color: #fdfcff;
+  background: linear-gradient(135deg, #7d6bc0, #52407f);
+  border: none;
+  border-radius: 999px;
+  padding: 12px 28px;
+  cursor: pointer;
+  box-shadow: 0 8px 26px rgba(82, 64, 127, 0.4);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.cloud-cta:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 32px rgba(82, 64, 127, 0.55);
+}
+.cloud-cta:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
+/* ─── PILL trạng thái xáo / trao bài ─── */
+.status-pill {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #c9cee8;
+  background: rgba(8, 9, 22, 0.55);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(217, 190, 118, 0.22);
+  border-radius: 999px;
+  padding: 10px 22px;
+  pointer-events: none;
+}
+.status-pill .move-name {
+  color: #f0dfa6;
+  letter-spacing: 0.06em;
+  text-transform: none;
+}
+.status-pill .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f0dfa6;
+  animation: pulse-dot 1.1s ease-in-out infinite;
+}
+
+/* ─── MẠCH ĐỌC kết quả ───
+   Bản trước là một tấm bottom sheet cao cố định, bên trong có ô cuộn lồng
+   nhau. Nay đây là MỘT vùng cuộn duy nhất phủ hết màn hình: cuộn ở bất kỳ đâu
+   cũng ăn, và bài luận giải dài bao nhiêu cũng cứ chảy xuống hết.
+
+   Đánh đổi đã biết: vì phủ hết khung nhìn và bật pointer-events, nó nuốt luôn
+   thao tác xoay OrbitControls trên desktop trong lúc đọc. Chấp nhận — đọc mới
+   là việc chính ở pha này, và mobile vốn đã tắt OrbitControls. */
+.doc-bai {
+  inset: 0;
+  /* Dưới .header-nen (24) và .top (25): chữ cuộn CHUI XUỐNG dải kính mờ.
+     Không hạ tầng thì nó đứng sau trong DOM nên sẽ đè mất tiêu đề ASTRA. */
+  z-index: 23;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  pointer-events: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(217, 190, 118, 0.4) transparent;
+}
+.doc-bai::-webkit-scrollbar { width: 9px; }
+.doc-bai::-webkit-scrollbar-track { background: transparent; }
+.doc-bai::-webkit-scrollbar-thumb {
+  background: linear-gradient(
+    180deg,
+    rgba(226, 196, 110, 0.45),
+    rgba(184, 147, 63, 0.3)
+  );
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+/* Khoảng hở đầu trang: ba lá 3D phía sau vẫn thấy được cho tới khi người dùng
+   chủ động cuộn lên. Đây là chỗ duy nhất canvas còn lộ ra ở pha kết quả. */
+.doc-bai-dinh { height: 46vh; height: 46dvh; }
+.doc-bai-than {
+  margin: 0 auto;
+  width: min(860px, 94vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 0 calc(40px + env(safe-area-inset-bottom));
+  animation: cloud-rise 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  /* Nền chỉ bám phần chữ, không phủ khoảng hở phía trên. */
+  background: linear-gradient(
+    180deg,
+    rgba(9, 10, 24, 0) 0%,
+    rgba(9, 10, 24, 0.86) 90px,
+    rgba(9, 10, 24, 0.94) 100%
+  );
+}
+/* Chừa chỗ cho nút chat nổi khỏi ngồi lên dòng cuối. */
+.doc-bai-chan-chat { height: 46px; flex-shrink: 0; }
+.reading-question {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 15px;
+  color: #d8d3ee;
+  text-align: center;
+  max-width: 90%;
+}
+.reading-cards {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  justify-content: center;
+}
+.rc {
+  flex: 1;
+  max-width: 250px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  text-align: center;
+  background: rgba(23, 22, 46, 0.7);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(217, 190, 118, 0.35);
+  border-radius: 14px;
+  padding: 11px 12px 13px;
+}
+.rc-pos {
+  font-family: var(--font-sans);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #8b93b8;
+}
+.rc-name {
+  font-family: var(--font-serif);
+  font-size: 15px;
+  color: #f0dfa6;
+  letter-spacing: 0.02em;
+  margin-top: 2px;
+}
+.rc-orient {
+  font-family: var(--font-sans);
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #9a7ad0;
+}
+.rc-meaning {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 1.4;
+  color: #b7bcd8;
+  margin-top: 3px;
+}
+.reading-summary {
+  width: 100%;
+  max-width: 720px;
+  background: rgba(8, 9, 22, 0.62);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(217, 190, 118, 0.22);
+  border-radius: 16px;
+  padding: 16px 20px;
+  text-align: center;
+  /* Không còn ô cuộn riêng: khối này cao bao nhiêu thì cao, .doc-bai lo cuộn. */
+}
+.summary-waiting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  color: #cdb9f0;
+}
+.summary-waiting .orbit {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid rgba(180, 150, 230, 0.28);
+  border-top-color: #b48fe6;
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.summary-title {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #f0dfa6;
+  margin-bottom: 8px;
+}
+.summary-text {
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: #d8d3ee;
+  text-align: left;
+}
+.reading-again {
+  margin-top: 14px;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  color: #e9e6f5;
+  background: transparent;
+  border: 1px solid rgba(217, 190, 118, 0.3);
+  border-radius: 999px;
+  padding: 9px 22px;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+.reading-again:hover {
+  border-color: #d9be76;
+  color: #f0dfa6;
+}
+
+@media (max-width: 640px) {
+  .reading-cards { flex-direction: column; align-items: stretch; }
+  .rc { max-width: none; flex-direction: row; justify-content: space-between; text-align: left; }
+  .summary-text { font-size: 13.5px; }
+}
+
+/* ============================================================
+   Đăng nhập / đổi mật khẩu
+   ============================================================ */
+.auth-wrap {
+  position: fixed; inset: 0; z-index: 40;
+  display: grid; place-items: center;
+  background: radial-gradient(ellipse at 50% 30%, #14162c 0%, #05060f 70%);
+  padding: 24px;
+}
+.auth-card {
+  width: min(400px, 100%);
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 30px 28px 24px;
+  border-radius: 18px;
+  background: rgba(12, 14, 30, 0.86);
+  border: 1px solid rgba(196, 168, 96, 0.28);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6), 0 0 40px rgba(120, 130, 220, 0.08);
+  backdrop-filter: blur(14px);
+}
+.auth-brand {
+  font-size: 24px; letter-spacing: 0.32em; text-align: center;
+  color: #e8dcb0; font-weight: 600;
+}
+.auth-sub {
+  margin: 0 0 8px; text-align: center; font-size: 13px; line-height: 1.55;
+  color: rgba(215, 220, 245, 0.62);
+}
+.auth-label {
+  font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
+  color: rgba(215, 220, 245, 0.5); margin-top: 4px;
+}
+.auth-input {
+  width: 100%; padding: 11px 13px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(160, 170, 220, 0.22);
+  color: #eef0ff; font-size: 15px; font-family: inherit;
+  transition: border-color 0.2s;
+}
+.auth-input:focus { outline: none; border-color: rgba(226, 196, 110, 0.6); }
+.auth-cta {
+  margin-top: 14px; padding: 12px; border-radius: 11px; border: none;
+  background: linear-gradient(180deg, #e2c46e, #b8933f);
+  color: #1a1608; font-weight: 700; font-size: 15px; font-family: inherit;
+  cursor: pointer; transition: filter 0.2s, opacity 0.2s;
+}
+.auth-cta:hover:not(:disabled) { filter: brightness(1.1); }
+.auth-cta:disabled { opacity: 0.45; cursor: default; }
+.auth-phu {
+  margin-top: 4px; padding: 8px; border: none; background: none;
+  color: rgba(215, 220, 245, 0.5); font-size: 13px; font-family: inherit;
+  cursor: pointer; text-decoration: underline;
+}
+.auth-loi {
+  margin-top: 8px; padding: 9px 12px; border-radius: 9px; font-size: 13px;
+  background: rgba(190, 70, 80, 0.14);
+  border: 1px solid rgba(220, 100, 110, 0.34);
+  color: #ffc9ce;
+}
+.auth-ghi-chu {
+  margin: 12px 0 0; text-align: center; font-size: 11.5px; line-height: 1.5;
+  color: rgba(215, 220, 245, 0.38);
+}
+
+/* ============================================================
+   Thanh điều hướng
+   ============================================================ */
+.nav {
+  position: fixed; top: 16px; right: 18px; z-index: 30;
+  display: flex; align-items: center; gap: 14px;
+  font-size: 12.5px;
+  /* .ui đặt pointer-events:none để chuột xuyên qua xuống canvas 3D. Thanh
+     điều hướng phải bật lại, nếu không mọi liên kết đều không bấm được. */
+  pointer-events: auto;
+}
+.nav-link {
+  color: rgba(215, 220, 245, 0.62); text-decoration: none;
+  padding: 5px 9px; border-radius: 8px; transition: color 0.2s, background 0.2s;
+}
+.nav-link:hover { color: #e8dcb0; background: rgba(255, 255, 255, 0.05); }
+.nav-dang { color: #e8dcb0; }
+.nav-nut { border: none; background: none; font-family: inherit; font-size: inherit; cursor: pointer; }
+.nav-ten { color: rgba(215, 220, 245, 0.34); letter-spacing: 0.04em; }
+
+/* ============================================================
+   Khai mở + luận giải chảy chữ
+   ============================================================ */
+.khai-mo { margin-top: 14px; }
+.khai-mo-text {
+  margin: 0; font-size: 15px; line-height: 1.72;
+  color: rgba(232, 220, 176, 0.9); font-style: italic;
+}
+.stream-cursor {
+  display: inline-block; width: 2px; height: 1.05em; margin-left: 3px;
+  vertical-align: text-bottom; background: #e2c46e;
+  animation: nhay 1.05s steps(2) infinite;
+}
+@keyframes nhay { 0%, 50% { opacity: 1 } 50.01%, 100% { opacity: 0 } }
+
+.luan-giai { font-size: 14.5px; line-height: 1.75; color: rgba(226, 231, 255, 0.86); }
+.luan-giai p { margin: 0 0 12px; }
+.luan-giai ul { margin: 0 0 12px; padding-left: 20px; }
+.luan-giai li { margin-bottom: 6px; }
+.luan-giai strong { color: #e8dcb0; font-weight: 600; }
+.md-h3 {
+  margin: 20px 0 8px; font-size: 12.5px; font-weight: 600;
+  letter-spacing: 0.14em; text-transform: uppercase; color: #c9a84f;
+}
+.md-h3:first-child { margin-top: 0; }
+
+.caveat {
+  margin-top: 14px; padding: 11px 14px; border-radius: 10px; font-size: 13px;
+  line-height: 1.6; background: rgba(200, 160, 70, 0.1);
+  border: 1px solid rgba(226, 196, 110, 0.28); color: rgba(240, 226, 180, 0.86);
+}
+.bao-loi {
+  padding: 11px 15px; border-radius: 10px; font-size: 13.5px;
+  background: rgba(190, 70, 80, 0.16);
+  border: 1px solid rgba(220, 100, 110, 0.36); color: #ffc9ce;
+}
+.bao-loi:not(.trong-panel) {
+  position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%);
+  z-index: 30; display: flex; align-items: center; gap: 14px;
+  pointer-events: auto; /* để bấm được nút "Bốc lại" */
+}
+.bao-loi.trong-panel { margin-top: 14px; }
+.bao-loi-thu-lai {
+  border: 1px solid rgba(255, 200, 205, 0.4); background: none; color: #ffc9ce;
+  padding: 5px 12px; border-radius: 8px; font-family: inherit;
+  font-size: 12.5px; cursor: pointer;
+}
+
+/* ============================================================
+   Hỏi tiếp — nút nổi + khung hội thoại kiểu messenger
+   ============================================================
+   Tầng: .chat-nen 26 < .chat-khung 27 < .chat-nut 28. Nút phải nổi trên khung
+   để còn bấm đóng được, và cả cụm phải trên .doc-bai (25) mới không bị mạch
+   đọc nuốt mất cú chạm. */
+.chat-nut {
+  position: fixed;
+  right: 22px;
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  z-index: 28;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border: 1px solid rgba(226, 196, 110, 0.5);
+  background: linear-gradient(180deg, #e2c46e, #b8933f);
+  color: #1a1608;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  animation: cloud-rise 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.chat-nut:hover { transform: translateY(-2px); box-shadow: 0 9px 26px rgba(0, 0, 0, 0.5); }
+.chat-nut svg { width: 25px; height: 25px; }
+/* Đang mở thì hạ tông xuống, khỏi tranh nhìn với khung hội thoại bên dưới. */
+.chat-nut-mo {
+  background: rgba(23, 22, 46, 0.92);
+  color: #e8dcb0;
+  border-color: rgba(217, 190, 118, 0.36);
+}
+
+/* Nền mờ: chỉ dùng ở mobile, nơi khung chat gần như chiếm hết màn hình. */
+.chat-nen { display: none; }
+
+.chat-khung {
+  position: fixed;
+  right: 22px;
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  z-index: 27;
+  width: min(380px, calc(100vw - 44px));
+  height: min(520px, calc(100dvh - 170px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 18px;
+  background: rgba(10, 11, 26, 0.95);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(217, 190, 118, 0.24);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  /* Đóng: thu về phía nút và tắt tương tác. Dùng visibility (không phải
+     display:none) để còn transition được, và để ChatBox bên trong vẫn giữ
+     nguyên hội thoại. */
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(14px) scale(0.97);
+  transform-origin: 100% 100%;
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s;
+}
+.chat-khung-mo {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+.chat-dau {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 10px 12px 16px;
+  border-bottom: 1px solid rgba(160, 170, 220, 0.14);
+}
+.chat-dau-ten {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #c9a84f;
+}
+.chat-dau-dong {
+  width: 30px; height: 30px; flex-shrink: 0;
+  background: none; border: none; cursor: pointer;
+  font-family: inherit; font-size: 22px; line-height: 1;
+  color: rgba(215, 220, 245, 0.5);
+}
+.chat-dau-dong:hover { color: #e8dcb0; }
+.chat-moi {
+  margin: auto 0;
+  text-align: center;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: rgba(215, 220, 245, 0.45);
+}
+.chat {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+}
+.chat-lich-su {
+  display: flex; flex-direction: column; gap: 12px; margin-bottom: 12px;
+  /* Cuộn lồng ở ĐÂY là đúng chỗ: khung chat có khung riêng, ô nhập phải đứng
+     yên ở đáy. Khác hẳn mạch đọc, nơi cuộn lồng là thứ vừa bị bỏ đi. */
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(217, 190, 118, 0.45) transparent;
+  padding-right: 4px;
+}
+.chat-lich-su::-webkit-scrollbar { width: 8px; }
+.chat-lich-su::-webkit-scrollbar-track { background: transparent; }
+.chat-lich-su::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(226, 196, 110, 0.5), rgba(184, 147, 63, 0.35));
+  border-radius: 999px; border: 2px solid transparent; background-clip: padding-box;
+}
+.chat-form { flex-shrink: 0; }
+.chat-dong { font-size: 14px; line-height: 1.7; }
+.chat-toi {
+  align-self: flex-end; max-width: 82%;
+  padding: 9px 13px; border-radius: 13px 13px 3px 13px;
+  background: rgba(120, 130, 220, 0.16);
+  border: 1px solid rgba(150, 160, 230, 0.24); color: #dfe4ff;
+}
+.chat-toi p { margin: 0; }
+.chat-bai { color: rgba(226, 231, 255, 0.84); }
+.chat-bai p { margin: 0 0 9px; }
+.chat-form { display: flex; gap: 9px; }
+.chat-input {
+  flex: 1; padding: 10px 13px; border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(160, 170, 220, 0.22);
+  color: #eef0ff; font-size: 14px; font-family: inherit;
+}
+.chat-input:focus { outline: none; border-color: rgba(226, 196, 110, 0.55); }
+.chat-gui {
+  padding: 10px 18px; border-radius: 10px; border: none;
+  background: linear-gradient(180deg, #e2c46e, #b8933f);
+  color: #1a1608; font-weight: 600; font-family: inherit;
+  font-size: 14px; cursor: pointer;
+}
+.chat-gui:disabled { opacity: 0.4; cursor: default; }
+
+/* ============================================================
+   Các trang phụ (hồ sơ / lịch sử / quản trị)
+   ============================================================ */
+.trang {
+  position: fixed; inset: 0; z-index: 20; overflow-y: auto;
+  background: radial-gradient(ellipse at 50% 0%, #12142a 0%, #05060f 65%);
+  padding: 84px 24px 60px;
+}
+.trang-trong { width: min(720px, 100%); margin: 0 auto; }
+.trang-rong { width: min(1000px, 100%); }
+.trang-tieu-de {
+  margin: 0 0 6px; font-size: 25px; font-weight: 600; color: #e8dcb0;
+  letter-spacing: 0.02em; line-height: 1.35;
+}
+.trang-tieu-de-phu {
+  margin: 34px 0 12px; font-size: 12.5px; font-weight: 600;
+  letter-spacing: 0.16em; text-transform: uppercase; color: #c9a84f;
+}
+.trang-mo-ta {
+  margin: 0 0 22px; font-size: 13.5px; line-height: 1.65;
+  color: rgba(215, 220, 245, 0.58);
+}
+.trang-mo-ta a { color: #c9a84f; }
+
+/* Nút quay lại DÍNH: bài luận giải rất dài, nếu nút này trôi theo nội dung thì
+   đọc tới giữa trang là muốn quay ra phải cuộn ngược lên tận đỉnh.
+   `top` đặt ngay dưới dải kính header để hai thứ không chồng nhau.
+   Có nền riêng vì khi dính, chữ của bài đọc sẽ trườn qua phía sau nó. */
+.ls-quay-lai {
+  position: sticky;
+  top: 78px;
+  z-index: 3;
+  /* Khối cấp block nhưng chỉ rộng bằng nội dung — sticky hoạt động chuẩn,
+     không cần float (float + sticky là tổ hợp khó đoán giữa các trình duyệt). */
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 14px;
+  padding: 7px 15px 7px 11px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  text-decoration: none;
+  color: #c9a84f;
+  background: rgba(12, 14, 30, 0.86);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
+  backdrop-filter: blur(12px) saturate(130%);
+  border: 1px solid rgba(217, 190, 118, 0.26);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+  transition: border-color 0.2s, color 0.2s;
+}
+.ls-quay-lai:hover {
+  border-color: rgba(226, 196, 110, 0.55);
+  color: #f0dfa6;
+}
+.ghi-chu { font-size: 12.5px; line-height: 1.6; color: rgba(215, 220, 245, 0.5); }
+
+/* form */
+.form-luoi { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+.o { display: flex; flex-direction: column; gap: 6px; }
+.o-rong { grid-column: 1 / -1; }
+.o > span {
+  font-size: 11px; letter-spacing: 0.13em; text-transform: uppercase;
+  color: rgba(215, 220, 245, 0.5);
+}
+.o > span em { color: #c9a84f; font-style: normal; text-transform: none; letter-spacing: 0; }
+.o input, .o select, .o textarea {
+  padding: 10px 12px; border-radius: 9px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(160, 170, 220, 0.22);
+  color: #eef0ff; font-size: 14px; font-family: inherit; width: 100%;
+}
+.o input:focus, .o select:focus, .o textarea:focus {
+  outline: none; border-color: rgba(226, 196, 110, 0.55);
+}
+.o select option { background: #12142a; }
+.chip-hang { display: flex; flex-wrap: wrap; gap: 7px; }
+.chip {
+  padding: 7px 13px; border-radius: 999px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(160, 170, 220, 0.22);
+  color: rgba(226, 231, 255, 0.72); font-size: 13px; font-family: inherit;
+  transition: all 0.18s;
+}
+.chip:hover { border-color: rgba(226, 196, 110, 0.45); }
+.chip-chon {
+  background: rgba(226, 196, 110, 0.16);
+  border-color: rgba(226, 196, 110, 0.6); color: #f0e2b4;
+}
+.hang-nut { display: flex; align-items: center; gap: 14px; margin-top: 22px; flex-wrap: wrap; }
+.nut-vua {
+  padding: 9px 18px; border-radius: 9px; font-size: 13.5px;
+  border: 1px solid rgba(226, 196, 110, 0.4); background: rgba(226, 196, 110, 0.1);
+  color: #e8dcb0; font-family: inherit; cursor: pointer;
+}
+.hang-nut .auth-cta.nut-vua, .qt-form .auth-cta.nut-vua {
+  margin-top: 0; border: none; color: #1a1608;
+  background: linear-gradient(180deg, #e2c46e, #b8933f);
+}
+.nut-nguy-hiem {
+  margin-top: 14px; padding: 7px 14px; border-radius: 8px; font-size: 12.5px;
+  background: none; border: 1px solid rgba(220, 100, 110, 0.36);
+  color: #ffc9ce; font-family: inherit; cursor: pointer;
+}
+
+/* ký ức */
+.ky-uc { display: flex; flex-direction: column; gap: 10px; }
+.ky-uc-dong { margin: 0; font-size: 13.5px; line-height: 1.7; color: rgba(226, 231, 255, 0.8); }
+.ky-uc-dong strong { color: #e8dcb0; }
+.ky-uc-tom-tat {
+  margin: 4px 0; padding: 13px 16px; border-radius: 10px;
+  border-left: 2px solid #c9a84f; background: rgba(255, 255, 255, 0.035);
+  font-size: 13.5px; line-height: 1.72; color: rgba(226, 231, 255, 0.84); font-style: italic;
+}
+.ky-uc-la { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 4px; }
+.la-chip {
+  padding: 5px 11px; border-radius: 999px; font-size: 12px;
+  background: rgba(120, 130, 220, 0.12);
+  border: 1px solid rgba(150, 160, 230, 0.2); color: rgba(226, 231, 255, 0.8);
+}
+.la-chip b { color: #e8dcb0; }
+.la-nguoc { color: #c9a84f; font-style: normal; }
+
+/* lịch sử */
+.ls-danh-sach { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.ls-muc {
+  display: flex; align-items: center; gap: 12px; padding: 14px 16px;
+  border-radius: 12px; background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(160, 170, 220, 0.14); transition: border-color 0.2s;
+}
+.ls-muc:hover { border-color: rgba(226, 196, 110, 0.34); }
+.ls-lien-ket { flex: 1; text-decoration: none; color: inherit; min-width: 0; }
+.ls-ngay { font-size: 11.5px; letter-spacing: 0.06em; color: rgba(215, 220, 245, 0.42); }
+.ls-cau-hoi { margin: 4px 0 8px; font-size: 14.5px; color: #eef0ff; }
+.ls-la { display: flex; flex-wrap: wrap; gap: 6px; }
+.ls-xoa {
+  flex-shrink: 0; padding: 5px 11px; border-radius: 7px; font-size: 12px;
+  background: none; border: 1px solid rgba(220, 100, 110, 0.3);
+  color: rgba(255, 201, 206, 0.8); font-family: inherit; cursor: pointer;
+}
+
+/* chi tiết lượt */
+.ct-hoi-thoai { display: flex; flex-direction: column; gap: 18px; margin-top: 24px; }
+.ct-hoi {
+  margin: 0; align-self: flex-end; max-width: 82%;
+  padding: 9px 13px; border-radius: 13px 13px 3px 13px;
+  background: rgba(120, 130, 220, 0.16);
+  border: 1px solid rgba(150, 160, 230, 0.24); color: #dfe4ff; font-size: 14px;
+}
+.ct-user { display: flex; justify-content: flex-end; }
+.ct-ky-thuat {
+  margin-top: 32px; padding-top: 18px;
+  border-top: 1px solid rgba(160, 170, 220, 0.14);
+  display: flex; flex-direction: column; gap: 10px; align-items: flex-start;
+}
+.ct-seed code { font-size: 11px; color: rgba(215, 220, 245, 0.62); word-break: break-all; }
+
+/* quản trị */
+.tk-luoi { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tk-o {
+  padding: 16px; border-radius: 12px; text-align: center;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(160, 170, 220, 0.14);
+}
+.tk-so { font-size: 24px; font-weight: 600; color: #e8dcb0; }
+.tk-nhan { margin-top: 4px; font-size: 11.5px; color: rgba(215, 220, 245, 0.5); line-height: 1.4; }
+.qt-form { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.qt-form .auth-input { flex: 1; min-width: 160px; width: auto; }
+.qt-mat-khau {
+  margin-top: 14px; padding: 14px 16px; border-radius: 10px;
+  background: rgba(226, 196, 110, 0.1); border: 1px solid rgba(226, 196, 110, 0.32);
+  color: rgba(240, 226, 180, 0.9); font-size: 13.5px;
+}
+.qt-mat-khau code {
+  padding: 2px 8px; border-radius: 5px; background: rgba(0, 0, 0, 0.32);
+  color: #f0e2b4; font-size: 14px; user-select: all;
+}
+.qt-mat-khau .nut-vua { margin-top: 10px; }
+.qt-bang-cuon { overflow-x: auto; }
+.qt-bang { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 620px; }
+.qt-bang th {
+  text-align: left; padding: 9px 10px; font-size: 10.5px;
+  letter-spacing: 0.12em; text-transform: uppercase;
+  color: rgba(215, 220, 245, 0.45); border-bottom: 1px solid rgba(160, 170, 220, 0.16);
+}
+.qt-bang td {
+  padding: 11px 10px; color: rgba(226, 231, 255, 0.82);
+  border-bottom: 1px solid rgba(160, 170, 220, 0.08);
+}
+.qt-bang td em { color: rgba(215, 220, 245, 0.45); font-style: normal; }
+.qt-khoa { opacity: 0.45; }
+.qt-nut { display: flex; gap: 6px; }
+.qt-nut button {
+  padding: 4px 10px; border-radius: 6px; font-size: 11.5px;
+  background: none; border: 1px solid rgba(160, 170, 220, 0.28);
+  color: rgba(226, 231, 255, 0.75); font-family: inherit; cursor: pointer;
+}
+.qt-nut button:hover { border-color: rgba(226, 196, 110, 0.5); color: #e8dcb0; }
+.qt-rieng-tu { margin-top: 20px; font-style: italic; }
+
+@media (max-width: 640px) {
+  .form-luoi { grid-template-columns: 1fr; }
+  .trang { padding: 76px 16px 48px; }
+  /* Hình dạng .nav ở màn hẹp do khối "ngăn kéo" cuối tệp lo trọn — đừng chỉnh
+     ở đây, nếu không sẽ có hai chỗ cùng quyết định một bố cục. */
+}
+
+/* Nhắc hạn mức bốc bài (chỉ hiện khi sắp hết) */
+.han-muc {
+  bottom: 34px; left: 50%; transform: translateX(-50%);
+  padding: 8px 18px; border-radius: 999px; font-size: 12.5px;
+  background: rgba(8, 9, 22, 0.6); backdrop-filter: blur(10px);
+  border: 1px solid rgba(217, 190, 118, 0.24);
+  color: rgba(226, 231, 255, 0.75); letter-spacing: 0.02em;
+}
+.han-muc strong { color: #e8dcb0; }
+
+/* Ô sửa hạn mức trong bảng quản trị */
+.qt-han-muc { display: flex; flex-direction: column; gap: 3px; min-width: 108px; }
+.qt-han-muc input {
+  width: 68px; padding: 4px 8px; border-radius: 6px; font-size: 12.5px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(160, 170, 220, 0.24);
+  color: #eef0ff; font-family: inherit;
+}
+.qt-han-muc input:focus { outline: none; border-color: rgba(226, 196, 110, 0.6); }
+.qt-da-dung { font-size: 10.5px; color: rgba(215, 220, 245, 0.42); }
+.qt-da-dung em { font-style: normal; color: rgba(215, 220, 245, 0.3); }
+
+/* ============================================================
+   Gợi ý "còn nội dung phía dưới"
+   ============================================================
+   Bóng mờ dính ở đáy khối cuộn. Dùng `position: sticky` + `margin-top: -Npx`
+   nên nó nằm đè lên dòng cuối mà KHÔNG chiếm thêm chiều cao, và tự biến mất
+   khi đã cuộn tới đáy (vì lúc đó phần tử chạm hết vùng cuộn). */
+/* Chỉ còn dùng cho khung chat. .luan-giai không còn là ô cuộn riêng nên gợi ý
+   này ở đó sẽ thành một vệt mờ đứng vĩnh viễn dưới bài luận giải. */
+.chat-lich-su::after {
+  content: '';
+  display: block;
+  position: sticky;
+  bottom: -1px;
+  height: 34px;
+  margin-top: -34px;
+  pointer-events: none;
+  background: linear-gradient(
+    to top,
+    rgba(8, 9, 22, 0.92) 0%,
+    rgba(8, 9, 22, 0) 100%
+  );
+}
+
+/* Tôn trọng người dùng đã tắt hiệu ứng chuyển động trong hệ điều hành. */
+@media (prefers-reduced-motion: reduce) {
+  .chat-lich-su { scroll-behavior: auto; }
+  .doc-bai-than,
+  .chat-nut { animation: none; }
+  .chat-khung { transition: none; }
+}
+
+/* Màn hình thấp: nhường chỗ, bỏ bớt khoảng đệm cho đỡ chật. */
+@media (max-height: 760px) {
+  /* Khoảng hở ngắm ba lá phải co lại, nếu không chữ bị đẩy hết xuống dưới mép
+     màn hình và trang trông như trống trơn. */
+  .doc-bai-dinh { height: 34vh; height: 34dvh; }
+  .doc-bai-than { gap: 9px; }
+  .reading-summary { padding: 13px 16px; }
+  .chat-khung { height: calc(100dvh - 150px); }
+}
+
+/* ============================================================
+   Dải kính mờ sau header — chỉ hiện khi đã cuộn
+   ============================================================ */
+.header-nen {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 74px;
+  z-index: 24; /* trên .trang (20), dưới .ui (25) — xem bảng tầng ở đầu file */
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.28s ease;
+
+  background: linear-gradient(
+    180deg,
+    rgba(9, 10, 24, 0.82) 0%,
+    rgba(9, 10, 24, 0.58) 62%,
+    rgba(9, 10, 24, 0) 100%
+  );
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  backdrop-filter: blur(14px) saturate(130%);
+  /* Viền vàng rất mảnh + vệt sáng phía trên cho ra chất kính. */
+  border-bottom: 1px solid rgba(217, 190, 118, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 6px 24px rgba(0, 0, 0, 0.35);
+}
+.header-nen-hien { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .header-nen { transition: none; }
+}
+
+/* ============================================================
+   MOBILE — ứng dụng phục vụ chính là điện thoại
+   ============================================================
+   `dvh` thay cho `vh`: trên iOS Safari thanh địa chỉ co giãn khi cuộn, dùng
+   `vh` sẽ khiến đáy panel bị thanh đó che mất. `dvh` đo theo vùng nhìn thấy
+   thật. Có fallback `vh` cho trình duyệt cũ. */
+@media (max-width: 820px) {
+  /* --- Tiêu đề gọn lại, nhường chỗ cho bài --- */
+  .top { top: 14px; left: 16px; }
+  .brand { font-size: 19px; letter-spacing: 0.26em; }
+  .sub { font-size: 8.5px; letter-spacing: 0.3em; margin-top: 3px; }
+  .header-nen { height: 58px; }
+
+  /* Thanh điều hướng ở đây thành ngăn kéo — xem khối cuối tệp. */
+
+  /* --- Mạch đọc: chiếm hết bề ngang, cuộn thẳng một mạch --- */
+  .doc-bai-dinh { height: 40vh; height: 40dvh; }
+  .doc-bai-than {
+    width: 100%;
+    gap: 8px;
+    padding: 14px 12px calc(30px + env(safe-area-inset-bottom));
+    border-radius: 20px 20px 0 0;
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    border-top: 1px solid rgba(217, 190, 118, 0.24);
+  }
+  /* Tay nắm — giờ chỉ còn là gợi ý "cuộn tiếp xuống", không phải tấm kéo. */
+  .doc-bai-than::before {
+    content: '';
+    flex-shrink: 0;
+    width: 38px; height: 4px;
+    border-radius: 999px;
+    background: rgba(217, 190, 118, 0.32);
+    margin-bottom: 4px;
+  }
+
+  .reading-question { font-size: 13px; padding: 0 4px; }
+
+  /* Ba lá: bỏ nghĩa ngắn cho đỡ chật, chỉ giữ vị trí + tên + chiều */
+  .reading-cards { gap: 6px; }
+  .rc { padding: 8px 5px; border-radius: 11px; gap: 2px; }
+  .rc-pos { font-size: 8.5px; letter-spacing: 0.1em; }
+  .rc-name { font-size: 12px; line-height: 1.25; }
+  .rc-orient { font-size: 8.5px; }
+  .rc-meaning { display: none; }
+
+  .khai-mo-text { font-size: 13.5px; line-height: 1.65; }
+  .reading-summary { padding: 13px 14px; border-radius: 13px; }
+  .luan-giai { font-size: 13.5px; line-height: 1.7; text-align: left; }
+  .md-h3 { font-size: 11px; margin: 15px 0 6px; }
+  .summary-title { font-size: 10.5px; }
+
+  /* --- Khung hỏi tiếp: gần như chiếm hết màn, đúng kiểu app nhắn tin --- */
+  .chat-nut {
+    right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    width: 50px; height: 50px;
+  }
+  /* Tấm chat mobile dâng lên tận đáy nên nút nổi sẽ ngồi đúng lên ô nhập —
+     ẩn nó đi, việc đóng đã có dấu × trên đầu khung. */
+  .chat-nut-mo { display: none; }
+  .chat-nen {
+    display: block;
+    position: fixed; inset: 0; z-index: 26;
+    background: rgba(4, 5, 14, 0.5);
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+  .chat-nen-hien { opacity: 1; pointer-events: auto; }
+  .chat-khung {
+    right: 0; left: 0; bottom: 0;
+    width: 100%;
+    height: 82dvh;
+    border-radius: 20px 20px 0 0;
+    border-left: none; border-right: none; border-bottom: none;
+    transform: translateY(100%);
+    transform-origin: 50% 100%;
+  }
+  .chat-khung-mo { transform: translateY(0); }
+  .chat { padding: 12px 13px calc(12px + env(safe-area-inset-bottom)); }
+  .chat-dong { font-size: 13.5px; }
+  .chat-input {
+    /* < 16px là iOS Safari tự phóng to trang khi focus — phải giữ đúng 16px */
+    font-size: 16px;
+    padding: 11px 13px;
+  }
+  .chat-gui { padding: 11px 16px; font-size: 14px; }
+
+  .reading-again { font-size: 13px; padding: 9px 18px; }
+  .han-muc { bottom: 26px; font-size: 12px; padding: 7px 15px; }
+  .disclaimer { font-size: 9px; width: 94vw; bottom: 4px; }
+  .status-pill { font-size: 12px; }
+
+  /* --- Ô đặt câu hỏi --- */
+  .cloud { width: 94vw; }
+  .cloud-inner { padding: 22px 18px; }
+  .cloud-title { font-size: 19px; }
+  .cloud-sub { font-size: 12.5px; }
+  .cloud-input { font-size: 16px; } /* chống iOS tự zoom */
+  .suggest-chip { font-size: 12px; padding: 8px 12px; }
+  .cloud-cta { font-size: 15px; padding: 12px 30px; }
+
+  /* --- Các trang phụ --- */
+  .trang { padding: 66px 14px 40px; }
+  .trang-tieu-de { font-size: 20px; }
+  .ls-muc { padding: 12px 13px; }
+  .ls-cau-hoi { font-size: 13.5px; }
+  .auth-input, .o input, .o select, .o textarea { font-size: 16px; }
+}
+
+/* Việc xếp ba lá thành cột đã do @media (max-width: 640px) ở trên lo — đừng
+   lặp lại ở đây, nếu không sẽ có hai chỗ cùng quyết định một bố cục.
+   Khối này chỉ giữ phần thật sự khác ở máy rất nhỏ. */
+@media (max-width: 380px) {
+  .doc-bai-than { padding-left: 10px; padding-right: 10px; }
+  .rc { padding: 7px 9px; }
+  .reading-question { font-size: 12.5px; }
+}
+
+/* Xoay ngang trên điện thoại: chiều cao chỉ còn ~390px, nên phải cắt bỏ mọi
+   thứ không thiết yếu để phần luận giải còn đủ chỗ đọc. Ưu tiên: ba lá (biết
+   mình bốc được gì) → luận giải → ô hỏi tiếp. */
+@media (max-width: 900px) and (orientation: landscape) {
+  /* Cao chỉ ~390px nên khoảng hở ngắm ba lá gần như không còn ý nghĩa — cắt
+     xuống mức tối thiểu, vào là thấy chữ ngay. */
+  .doc-bai-dinh { height: 16dvh; }
+  .doc-bai-than {
+    padding-top: 8px;
+    border-radius: 0;
+    gap: 6px;
+  }
+  .doc-bai-than::before { display: none; } /* bỏ tay nắm, không còn chỗ */
+
+  /* Câu hỏi và khai mở nhường chỗ — người dùng vừa gõ câu hỏi nên vẫn nhớ. */
+  .reading-question,
+  .khai-mo,
+  .panel-disclaimer { display: none; }
+
+  /* Ba lá dồn thành một hàng thật mỏng */
+  .reading-cards { flex-direction: row; gap: 5px; }
+  .rc {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: center;
+    gap: 6px;
+    padding: 5px 8px;
+    max-width: none;
+  }
+  .rc-pos { font-size: 8px; }
+  .rc-name { font-size: 11.5px; }
+  .rc-orient { font-size: 8px; }
+  .rc-meaning { display: none; }
+
+  .reading-summary { padding: 10px 14px; }
+  .luan-giai { font-size: 13px; line-height: 1.62; }
+  .md-h3 { margin: 11px 0 5px; }
+
+  /* Nằm ngang thì tấm chat cao 82dvh (kế thừa từ khối 820px) chỉ còn ~320px —
+     vẫn đủ, nhưng ô nhập phải mỏng lại mới không nuốt hết vùng tin nhắn. */
+  .chat { padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
+  .chat-dau { padding: 7px 8px 7px 14px; }
+  .chat-input { padding: 8px 12px; }
+  .chat-gui { padding: 8px 14px; }
+  .reading-again { padding: 6px 14px; font-size: 12px; }
+
+  /* Tiêu đề và điều hướng thu nhỏ hết mức, nếu không sẽ đè lên panel. */
+  .top { top: 8px; left: 10px; }
+  .brand { font-size: 15px; }
+  .sub { display: none; }
+  /* Áp cho dải 821–900px, lúc .nav vẫn là hàng ngang. Dưới 820px nó đã thành
+     ngăn kéo và khối cuối tệp (đứng sau khối này) ghi đè lại top/right. */
+  .nav { top: 7px; right: 10px; font-size: 11px; }
+  .header-nen { height: 42px; }
+}
+
+/* Disclaimer nổi ở đáy màn hình bị bảng kết quả che, nên khi có bảng thì ẩn
+   nó đi và dùng bản nằm trong panel. Dấu ~ hoạt động vì trong RitualPage
+   .disclaimer luôn đứng SAU .doc-bai trong DOM. */
+.doc-bai ~ .disclaimer { display: none; }
+.panel-disclaimer {
+  flex-shrink: 0;
+  margin: 2px 0 0;
+  text-align: center;
+  font-family: var(--font-sans);
+  font-size: 9.5px;
+  line-height: 1.5;
+  color: #5c6486;
+  max-width: 460px;
+}
+
+/* ============================================================
+   ĐIỀU HƯỚNG ĐIỆN THOẠI — nút ba gạch + ngăn kéo đẩy từ mép phải
+   ============================================================
+   Sáu mục xếp ngang không vừa màn hình hẹp: chúng xuống dòng rồi đè lên bảng
+   kết quả. Ở đây .nav đổi hình dạng thành một ngăn kéo dọc, nút ba gạch kéo
+   nó vào. Vẫn là cùng một khối markup — không có bản menu thứ hai để lệch.
+
+   Khối này cố tình nằm CUỐI TỆP: các @media phía trên cũng đụng tới .nav
+   (dải 640px và 900px-nằm-ngang), nên phải đứng sau mới ghi đè được top/
+   right/font-size của chúng.
+
+   Tầng: .nav-nen 31 < .nav 33 < .nav-ba-gach 34 — nút phải nổi trên ngăn
+   kéo, nếu không dấu X nằm dưới nền mờ và bấm không được. */
+.nav-ba-gach,
+.nav-nen { display: none; }
+
+@media (max-width: 820px) {
+  .nav-ba-gach {
+    display: flex;
+    position: fixed; top: 11px; right: 11px; z-index: 34;
+    flex-direction: column; justify-content: center; gap: 5px;
+    /* 42px: đủ ngưỡng chạm tối thiểu, dù ba vạch chỉ rộng 21px. */
+    width: 42px; height: 42px; padding: 0;
+    background: none; border: none; cursor: pointer;
+    pointer-events: auto;
+  }
+  .nav-ba-gach span {
+    display: block; width: 21px; height: 1.5px; margin: 0 auto;
+    border-radius: 2px; background: rgba(226, 231, 255, 0.8);
+    transition: transform 0.28s ease, opacity 0.18s ease;
+  }
+  /* Đang mở thì ba vạch gập thành dấu X, khỏi cần thêm nút đóng riêng. */
+  .nav-ba-gach-mo span:nth-child(1) { transform: translateY(6.5px) rotate(45deg); }
+  .nav-ba-gach-mo span:nth-child(2) { opacity: 0; }
+  .nav-ba-gach-mo span:nth-child(3) { transform: translateY(-6.5px) rotate(-45deg); }
+
+  .nav-nen {
+    display: block;
+    position: fixed; inset: 0; z-index: 31;
+    background: rgba(4, 5, 14, 0.55);
+    backdrop-filter: blur(2px);
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.28s ease;
+  }
+  .nav-nen-hien { opacity: 1; pointer-events: auto; }
+
+  .nav {
+    top: 0; right: 0; bottom: 0; left: auto;
+    z-index: 33;
+    width: min(74vw, 272px); max-width: none;
+    flex-direction: column; align-items: stretch; justify-content: flex-start;
+    flex-wrap: nowrap; gap: 2px; row-gap: 2px;
+    font-size: 14px;
+    padding: calc(62px + env(safe-area-inset-top)) 12px
+             calc(18px + env(safe-area-inset-bottom));
+    background: rgba(10, 11, 26, 0.94);
+    backdrop-filter: blur(14px);
+    border-left: 1px solid rgba(160, 170, 220, 0.16);
+    overflow-y: auto;
+    transform: translateX(100%);
+    transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+    /* Lúc đóng phải trả lại chạm cho canvas 3D — .nav vẫn phủ mép phải màn
+       hình dù đã trượt ra ngoài, để nguyên pointer-events:auto của lớp gốc
+       thì mọi cú vuốt ở rìa phải bị nó nuốt. */
+    pointer-events: none;
+  }
+  .nav-mo { transform: translateX(0); pointer-events: auto; }
+
+  .nav-link { padding: 12px; border-radius: 10px; }
+  .nav-nut { text-align: left; }
+  /* Hàng ngang chật nên tên người dùng bị ẩn; trong ngăn kéo thì có chỗ, cho
+     nó hiện lại làm đầu mục. order:-1 để khỏi phải đảo thứ tự trong JSX —
+     ở desktop tên vẫn đứng ngay trước nút Đăng xuất như cũ. */
+  .nav-ten {
+    display: block; order: -1;
+    margin-bottom: 8px; padding: 0 12px 12px;
+    font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
+    border-bottom: 1px solid rgba(160, 170, 220, 0.14);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav, .nav-nen, .nav-ba-gach span { transition: none; }
+}
+
+/* Nút quay lại: mốc dính phải khớp chiều cao dải kính của từng kích thước,
+   nếu không nó sẽ nằm chồng lên header hoặc hụt xuống quá thấp. */
+@media (max-width: 820px) {
+  .ls-quay-lai {
+    top: 54px;
+    font-size: 12px;
+    padding: 6px 13px 6px 10px;
+    margin-bottom: 12px;
+  }
+}
+@media (max-width: 900px) and (orientation: landscape) {
+  .ls-quay-lai { top: 38px; }
+}
+
+/* ============================================================
+   MOBILE — ngắm từng lá: vùng vuốt, chấm chỉ báo, nút mở luận giải
+   ============================================================
+   Cả cụm này CHỈ tồn tại trên mobile. Bản desktop bày đủ ba lá cùng lúc và
+   không cần tới nó, nên mặc định ẩn hết. */
+.chi-bao-la,
+.nut-mo-giai { display: none; }
+
+@media (max-width: 820px) {
+  /* Bề mặt bắt cử chỉ vuốt ngang chính là khoảng hở đầu mạch đọc — không còn
+     lớp phủ .vung-vuot riêng nữa (nó nằm dưới .doc-bai nên chưa từng nhận được
+     ngón tay nào; xem đầu LuotChonLa.tsx).
+
+     touch-action: pan-y để trình duyệt vẫn tự lo cuộn dọc, còn cử chỉ ngang thì
+     mình xử lý. Thiếu dòng này Safari nuốt luôn pointermove ngay khi đoán rằng
+     người dùng đang cuộn. */
+  .doc-bai-dinh { touch-action: pan-y; }
+
+  /* Tên lá + chấm chỉ báo, đặt ngay dưới vùng ngắm.
+     z-index phải TRÊN .doc-bai (23), nếu không ba cái chấm nằm dưới mạch cuộn
+     và bấm không ăn. */
+  .chi-bao-la {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: 57dvh;
+    z-index: 24;
+    pointer-events: none;
+  }
+  .chi-bao-ten {
+    font-size: 15px;
+    letter-spacing: 0.04em;
+    color: #f0dfa6;
+    text-shadow: 0 2px 14px rgba(0, 0, 0, 0.8);
+  }
+  .chi-bao-cham { display: flex; gap: 8px; pointer-events: auto; }
+  .cham {
+    width: 7px; height: 7px; padding: 0;
+    border-radius: 50%;
+    border: none;
+    background: rgba(217, 190, 118, 0.3);
+    cursor: pointer;
+    transition: background 0.22s, transform 0.22s;
+  }
+  /* Vùng chạm rộng 44px quanh chấm, đúng cỡ đầu ngón tay. */
+  .cham::after {
+    content: '';
+    position: absolute;
+    width: 44px; height: 44px;
+    transform: translate(-50%, -50%);
+    margin-left: 3.5px; margin-top: 3.5px;
+  }
+  .cham-dang { background: #e2c46e; transform: scale(1.45); }
+  .chi-bao-goi-y {
+    font-family: var(--font-sans);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    color: rgba(215, 220, 245, 0.34);
+  }
+
+  /* --- Nút mời xem luận giải --- */
+  .nut-mo-giai {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    z-index: 26;
+    padding: 10px 22px 8px;
+    border-radius: 999px;
+    background: rgba(12, 14, 30, 0.82);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(217, 190, 118, 0.3);
+    box-shadow: 0 6px 26px rgba(0, 0, 0, 0.45);
+    font-family: inherit;
+    cursor: pointer;
+    animation: moi-len 2.6s ease-in-out infinite;
+  }
+  .nut-mo-chu {
+    font-size: 12.5px;
+    letter-spacing: 0.06em;
+    color: #e8dcb0;
+  }
+  /* Ba mũi tên chồng nhau, sáng so le xuống dưới như đang chỉ đường. */
+  .nut-mo-mui-ten {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    height: 15px;
+  }
+  .nut-mo-mui-ten i {
+    width: 9px; height: 9px;
+    border-right: 1.5px solid #c9a84f;
+    border-bottom: 1.5px solid #c9a84f;
+    transform: rotate(45deg);
+    margin-top: -5px;
+    opacity: 0.25;
+    animation: mui-ten-chay 1.5s ease-in-out infinite;
+  }
+  .nut-mo-mui-ten i:nth-child(2) { animation-delay: 0.18s; }
+  .nut-mo-mui-ten i:nth-child(3) { animation-delay: 0.36s; }
+
+  @keyframes mui-ten-chay {
+    0%, 60%, 100% { opacity: 0.2; }
+    30% { opacity: 1; }
+  }
+  @keyframes moi-len {
+    0%, 100% { transform: translateX(-50%) translateY(0); }
+    50% { transform: translateX(-50%) translateY(-4px); }
+  }
+
+  /* Ba lá đã xem trực tiếp trên canvas rồi — trong mạch chữ chỉ cần nhắc lại
+     gọn, không cần chiếm nguyên màn hình nữa. */
+  .doc-bai-dinh { height: 92vh; height: 92dvh; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nut-mo-giai, .nut-mo-mui-ten i { animation: none; }
+}
+
+/* Xoay ngang: màn quá thấp để vừa ngắm lá vừa đọc — bỏ cụm ngắm, vào thẳng chữ */
+@media (max-width: 900px) and (orientation: landscape) {
+  .chi-bao-la, .nut-mo-giai { display: none; }
+  /* Khoảng hở về 0 → cũng không còn bề mặt vuốt ngang, đúng ý đồ. */
+  .doc-bai-dinh { height: 0; }
+}
+
+/* ============================================================
+   DESKTOP — chữ mở đầu DƯỚI ba lá, cuộn thì trườn lên
+   ============================================================
+   Bản trước ghim tấm chữ cứng ở `top: 53vh`. Hệ quả: vùng đọc mãi mãi chỉ cao
+   47vh, cuộn xuống cũng không rộng thêm được một pixel nào — bài luận giải dài
+   thì phải đọc qua một khe hẹp sát đáy màn hình.
+   Nay desktop dùng chung cơ chế với điện thoại: .doc-bai phủ hết khung nhìn,
+   còn khoảng hở đầu trang (.doc-bai-dinh) mới là thứ giữ ba lá lộ ra. Đứng yên
+   thì bố cục y như cũ — ba lá trên, chữ dưới; cuộn xuống thì tấm chữ dâng lên
+   tới sát tiêu đề và chiếm gần trọn màn hình để đọc.
+
+   Đánh đổi: .doc-bai bật pointer-events trên toàn khung nên ở pha kết quả nó
+   nuốt luôn thao tác xoay OrbitControls ở nửa trên. Không tránh được — muốn
+   lăn chuột ở đâu cũng cuộn được chữ thì vùng đó phải thuộc về nó. */
+@media (min-width: 821px) {
+  .doc-bai {
+    /* inset: 0 kế thừa từ khối .doc-bai gốc — không ghim `top` nữa. */
+    max-height: none;
+    overscroll-behavior-y: contain;
+  }
+  /* Khoảng hở để ba lá 3D lộ ra khi chưa cuộn. 57% khớp với NANG_LEN +
+     CO_DESKTOP_KET_QUA trong Ritual.tsx (chân lá hai bên rơi đúng ~57%) —
+     đổi một bên thì phải đổi bên kia. */
+  .doc-bai-dinh { display: block; height: 57vh; height: 57dvh; }
+
+  .doc-bai-than {
+    padding: 16px 22px calc(18px + env(safe-area-inset-bottom));
+    /* Luôn đủ cao để cuộn được hết khoảng hở phía trên, kể cả lúc mới chỉ có
+       "Đang chiêm nghiệm ba lá…" — nếu để chiều cao chạy theo nội dung thì bài
+       ngắn sẽ không cuộn nổi và tấm chữ kẹt luôn ở 57vh. Chừa 110px trên đỉnh
+       cho dải kính và tiêu đề ASTRA. */
+    min-height: calc(100dvh - 110px);
+    border-radius: 18px 18px 0 0;
+    background: rgba(9, 10, 24, 0.9);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(217, 190, 118, 0.2);
+    border-bottom: none;
+    box-shadow: 0 -8px 34px rgba(0, 0, 0, 0.45);
+  }
+  /* Nút hỏi tiếp nổi nằm ngoài tấm này nên không cần chừa chỗ trong lòng nó. */
+  .doc-bai-chan-chat { height: 8px; }
+}
