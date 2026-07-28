@@ -1,8 +1,10 @@
 """Cấu hình Alembic.
 
-Dùng DATABASE_URL_SYNC (driver psycopg, đồng bộ) cho đơn giản — migration
-không cần async. URL lấy từ settings chứ không phải alembic.ini, để chỉ có
-một nguồn cấu hình duy nhất.
+Dùng driver psycopg (đồng bộ) cho đơn giản — migration không cần async. URL
+lấy từ `settings.database_url_sync`, tức SUY RA từ chính DATABASE_URL mà app
+đang dùng, chứ không phải một biến môi trường riêng và cũng không phải
+alembic.ini. Nhờ vậy không bao giờ có chuyện app chạy trên DB này còn
+migration lại chạy trên DB khác.
 
 Cách chạy:
     uv run alembic revision --autogenerate -m "mô tả"
@@ -22,7 +24,7 @@ import app.models  # noqa: F401
 from app.settings import settings
 
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL_SYNC)
+config.set_main_option("sqlalchemy.url", settings.database_url_sync)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -32,7 +34,7 @@ target_metadata = SQLModel.metadata
 
 def run_migrations_offline() -> None:
     context.configure(
-        url=settings.DATABASE_URL_SYNC,
+        url=settings.database_url_sync,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},

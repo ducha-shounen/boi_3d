@@ -10,7 +10,9 @@
 # chứ không chỉ trong BE/.gitignore.
 .env
 .env.*
+# Chừa các file mẫu (không chứa giá trị thật) để còn commit làm tài liệu.
 !.env.example
+!.env.*.example
 *.pem
 !cacert.pem
 *.key
