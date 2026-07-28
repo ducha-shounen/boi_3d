@@ -6,11 +6,16 @@ Xem `.env.example` để biết ý nghĩa từng biến.
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
 # Tham số chỉ asyncpg hiểu — phải gỡ ra khi dựng URL cho psycopg.
 _CHI_ASYNCPG = ("prepared_statement_cache_size", "statement_cache_size")
+
+# Tham số của libpq mà asyncpg không nhận. Neon gắn sẵn `channel_binding` vào
+# chuỗi nó đưa cho người dùng, và nó sẽ làm asyncpg.connect() ném TypeError.
+_CHI_LIBPQ = ("channel_binding", "gssencmode", "target_session_attrs")
 
 
 class Settings(BaseSettings):
@@ -23,7 +28,45 @@ class Settings(BaseSettings):
     # --- PostgreSQL --------------------------------------------------------
     # CHỈ MỘT biến. Bản đồng bộ cho Alembic được suy ra ở `database_url_sync`
     # bên dưới, không khai báo riêng — xem lý do ở đó.
+    #
+    # Dán thẳng chuỗi Neon/Supabase/RDS/Heroku vào đây được: validator bên dưới
+    # tự chuẩn hoá về dạng asyncpg.
     DATABASE_URL: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/astra_tarot"
+
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def chuan_hoa_database_url(cls, v: str) -> str:
+        """Ép chuỗi kết nối về đúng dạng asyncpg, dù người dùng dán vào cái gì.
+
+        Mọi nhà cung cấp DB đám mây đều đưa chuỗi dạng
+            postgresql://user:pass@host/db?sslmode=require&channel_binding=require
+        Dán nguyên vào đây thì hỏng theo hai cách, và cả hai đều khó đoán:
+
+        1. Thiếu `+asyncpg` → SQLAlchemy mặc định chọn dialect psycopg2, mà dự
+           án này dùng psycopg v3, nên chết lúc khởi động với
+           `ModuleNotFoundError: No module named 'psycopg2'` — một thông báo
+           chẳng liên quan gì tới thứ thật sự sai.
+        2. `sslmode` / `channel_binding` là tên tham số của libpq. asyncpg gọi
+           TLS là `ssl` và không biết `channel_binding` là gì, nên ném
+           `TypeError: connect() got an unexpected keyword argument`.
+
+        Chuẩn hoá ở đây thay vì bắt người triển khai tự sửa: nó chỉ là dịch
+        máy móc giữa hai bộ tên, và bắt tay vào sửa chỉ sau khi container đã
+        chết trên production thì quá muộn.
+        """
+        url = make_url(v)
+
+        # `postgres://` là dạng cũ kiểu Heroku, SQLAlchemy 2.0 không nhận nữa.
+        if url.get_backend_name() in ("postgresql", "postgres"):
+            url = url.set(drivername="postgresql+asyncpg")
+
+        q = dict(url.query)
+        if (che_do := q.pop("sslmode", None)) is not None:
+            q.setdefault("ssl", che_do)
+        for khoa in _CHI_LIBPQ:
+            q.pop(khoa, None)
+
+        return url.set(query=q).render_as_string(hide_password=False)
 
     # --- Phiên đăng nhập ---------------------------------------------------
     JWT_SECRET: str = ""
