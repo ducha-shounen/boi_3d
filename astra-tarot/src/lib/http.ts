@@ -1,4 +1,4 @@
-// Lớp gọi HTTP: gắn Bearer, tự làm mới phiên khi 401, dịch lỗi sang tiếng Việt.
+ // Lớp gọi HTTP: gắn Bearer, tự làm mới phiên khi 401, dịch lỗi sang tiếng Việt.
 //
 // Access token được giữ TRONG RAM (module này), không đưa vào localStorage —
 // nếu có lỗ hổng XSS thì kẻ tấn công cũng không đọc được. Refresh token nằm

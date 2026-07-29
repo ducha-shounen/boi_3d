@@ -67,10 +67,15 @@ export type KetQuaBoc = {
 export async function bocBai(
   question: string,
   entropy: Entropy,
+  signal?: AbortSignal,
 ): Promise<KetQuaBoc> {
   return apiJson<KetQuaBoc>('/tarot/draw', {
     method: 'POST',
     body: JSON.stringify({ question, entropy }),
+    // BẮT BUỘC có đường huỷ. Không có `signal` thì một backend bắt tay TCP
+    // xong rồi treo sẽ khiến promise này không bao giờ ngã ngũ — người dùng
+    // ngồi nhìn bộ bài xáo mãi mà không có lấy một thông báo.
+    signal,
   })
 }
 

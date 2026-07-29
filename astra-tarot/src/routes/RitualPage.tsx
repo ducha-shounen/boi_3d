@@ -3,13 +3,21 @@
 // TIMELINE (giữ nguyên vũ đạo xáo bài 8.5s đã có):
 //   t=0      gửi câu hỏi → pha 'shuffling', bắt đầu thu entropy
 //   t=2600   lấy entropy → POST /tarot/draw → có 3 lá → MỞ NGAY luồng khai mở
-//   t=8500   hiệu ứng xáo chạy trọn → trao bài (chỉ khi đã có lá)
+//   t=8500   ShuffleDeck báo vũ đạo chạy trọn → trao bài (chỉ khi đã có lá)
 //   t≈9700   3 lá đáp xuống → pha 'result'
 //   sau đó   khai mở xong + lá đã đáp → sau 800ms TỰ mở luồng luận giải
 //   xong     hiện ô hỏi tiếp
 //
 // Nếu /draw chậm hơn 8.5s: KHÔNG trao bài, mà tăng runId để ShuffleDeck chạy
-// một vũ đạo mới — bộ bài tiếp tục múa thay vì đứng hình.
+// một vũ đạo mới — bộ bài tiếp tục múa thay vì đứng hình. Lá về giữa vòng đó
+// thì ĐỢI HẾT VÒNG rồi mới trao, chứ không cắt ngang động tác.
+//
+// MỐC TRAO BÀI LÀ `onShuffleComplete` CỦA ShuffleDeck, không phải setTimeout.
+// Bản trước hẹn giờ riêng bằng setTimeout(SHUFFLE_MS): hết giờ mà chưa có lá
+// thì nó chỉ tăng runId rồi thôi — không hẹn giờ lại, cũng không nhả cờ mà
+// đường dự phòng đang chờ. Lá về muộn là kẹt vĩnh viễn ở pha 'shuffling':
+// luồng khai mở vẫn chảy đủ chữ, nhưng ReadingPanel không hiện và luận giải
+// không bao giờ khởi động. Nay ShuffleDeck báo sau MỖI vòng nên tự lặp được.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
@@ -39,6 +47,12 @@ import {
 } from '../lib/api'
 
 const TRE_TRUOC_LUAN_GIAI_MS = 800
+
+// Hạn chót cho POST /tarot/draw, tính từ lúc chốt entropy. Đặt bằng đúng hai
+// vòng vũ đạo: quá đó thì backend không phải là "chậm" nữa mà là hỏng, và để
+// bộ bài múa tiếp chỉ tổ giấu lỗi khỏi mắt người dùng. Rộng tay chừng này là
+// để cold start của Neon/Render còn kịp thở.
+const HAN_BOC_MS = SHUFFLE_MS * 2
 
 // Ngưỡng bắt đầu nhắc "sắp hết lượt".
 const NGUONG_NHAC = 3
@@ -73,6 +87,9 @@ export function RitualPage() {
   const [xongKhaiMo, setXongKhaiMo] = useState(false)
   const [xongLuanGiai, setXongLuanGiai] = useState(false)
   const [hanMuc, setHanMuc] = useState<HanMuc | null>(null)
+  // Số vòng vũ đạo đã múa THÊM vì lá chưa về. >0 nghĩa là đang chờ lâu bất
+  // thường — dùng để đổi lời trên pill thay vì cứ "khẽ di tay" mãi.
+  const [vongCho, setVongCho] = useState(0)
 
   // Nạp hạn mức khi vào trang và sau mỗi lượt, để người dùng biết trước còn
   // bao nhiêu lượt thay vì bị chặn đột ngột.
@@ -85,18 +102,29 @@ export function RitualPage() {
 
   const landed = useRef(0)
   const daTrao = useRef(false)
-  const shuffleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // `onShuffleComplete` chạy trong useFrame nên phải đọc lá qua ref — state
+  // đóng băng trong callback sẽ luôn là null của lượt vừa bắt đầu.
+  const drawsRef = useRef<Draw[] | null>(null)
+  const traoTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const drawTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const abort = useRef<AbortController | null>(null)
+  // Controller RIÊNG cho /draw. Không dùng chung `abort` với các luồng SSE:
+  // hạn chót của việc bốc lá mà bắn nhầm vào luồng khai mở đang chảy thì chữ
+  // đứt ngang giữa câu.
+  const bocAbort = useRef<AbortController | null>(null)
   // Khoá theo "readingId:phase" để <StrictMode> mount hai lần không mở hai
   // luồng. Backend cũng idempotent, nhưng cần CẢ HAI lớp mới chắc.
   const daMoLuong = useRef<Set<string>>(new Set())
   const daDapDu = useRef(false)
 
   const donDep = useCallback(() => {
-    if (shuffleTimer.current) clearTimeout(shuffleTimer.current)
+    if (traoTimer.current) clearTimeout(traoTimer.current)
+    traoTimer.current = null
     if (drawTimer.current) clearTimeout(drawTimer.current)
+    drawTimer.current = null
     abort.current?.abort()
+    bocAbort.current?.abort()
+    bocAbort.current = null
     dungThu()
   }, [])
 
@@ -105,8 +133,43 @@ export function RitualPage() {
   const traoBai = useCallback(() => {
     if (daTrao.current) return
     daTrao.current = true
+    if (traoTimer.current) clearTimeout(traoTimer.current)
+    traoTimer.current = null
     setPhase('dealing')
   }, [])
+
+  /** Đặt lá vào cả state (để vẽ) lẫn ref (để callback trong useFrame đọc). */
+  const datDraws = useCallback((d: Draw[] | null) => {
+    drawsRef.current = d
+    setDraws(d)
+  }, [])
+
+  // ShuffleDeck vừa chạy TRỌN một vòng vũ đạo. Đây là mốc trao bài duy nhất:
+  // có lá thì trao, chưa có thì tăng runId cho bộ bài múa thêm một vòng nữa và
+  // hỏi lại ở cuối vòng đó. Lá về giữa chừng vì thế luôn được đợi hết động tác
+  // đang dở rồi mới trao.
+  const khiXaoXong = useCallback(() => {
+    if (daTrao.current) return
+    if (drawsRef.current) return traoBai()
+    setRunId((r) => r + 1)
+    setVongCho((v) => v + 1)
+  }, [traoBai])
+
+  /**
+   * Lưới an toàn, bật khi đã có lá trong tay.
+   *
+   * `khiXaoXong` chạy trong useFrame, tức phụ thuộc vào việc Canvas còn vẽ.
+   * Mất WebGL context hay tab bị ẩn quá lâu là nó im luôn, và người dùng lại
+   * kẹt đúng kiểu cũ. Quá hai vòng vũ đạo mà vẫn chưa trao thì trao thẳng —
+   * cắt ngang động tác còn hơn đứng hình.
+   */
+  const moLuoiAnToan = useCallback(() => {
+    if (traoTimer.current || daTrao.current) return
+    traoTimer.current = setTimeout(() => {
+      traoTimer.current = null
+      traoBai()
+    }, SHUFFLE_MS * 2)
+  }, [traoBai])
 
   // Mở luồng khai mở ngay khi có lá — chữ chảy trong lúc hiệu ứng xáo còn chạy.
   const moKhaiMo = useCallback((rid: string) => {
@@ -165,7 +228,7 @@ export function RitualPage() {
       daMoLuong.current.clear()
 
       setQuestion(q)
-      setDraws(null)
+      datDraws(null)
       setReadingId(null)
       setKhaiMo('')
       setLuanGiai('')
@@ -174,58 +237,66 @@ export function RitualPage() {
       setXongKhaiMo(false)
       setXongLuanGiai(false)
       setAskOpen(false)
+      setVongCho(0)
       landed.current = 0
       daTrao.current = false
       daDapDu.current = false
       setRunId((r) => r + 1)
       setPhase('shuffling')
 
-      // Hiệu ứng xáo luôn chạy trọn vẹn rồi mới trao bài.
-      shuffleTimer.current = setTimeout(() => {
-        setDraws((d) => {
-          if (d) traoBai()
-          // Chưa có lá → cho bộ bài múa tiếp một vũ đạo mới.
-          else setRunId((r) => r + 1)
-          return d
-        })
-      }, SHUFFLE_MS)
+      // Mốc trao bài do ShuffleDeck báo qua `khiXaoXong` — ở đây không hẹn giờ
+      // riêng nữa, vì hai đồng hồ song song chính là gốc của lỗi kẹt cũ.
 
       // Đợi người dùng khẽ di tay một lúc rồi mới chốt entropy.
       drawTimer.current = setTimeout(async () => {
+        drawTimer.current = null
+
+        // Hạn chót. `quaHan` để phân biệt hai kiểu huỷ dùng chung một
+        // AbortError: hết giờ (phải báo cho người dùng) và người dùng tự bỏ
+        // lượt / rời trang (im lặng, vì họ biết mình vừa làm gì rồi).
+        const boc = new AbortController()
+        bocAbort.current = boc
+        let quaHan = false
+        const hanTimer = setTimeout(() => {
+          quaHan = true
+          boc.abort()
+        }, HAN_BOC_MS)
+
         try {
-          const kq = await bocBai(q, layEntropy())
+          const kq = await bocBai(q, layEntropy(), boc.signal)
           dungThu()
-          setDraws(sangDraws(kq.cards))
+          datDraws(sangDraws(kq.cards))
           setReadingId(kq.reading_id)
           moKhaiMo(kq.reading_id)
           napHanMuc()
+          moLuoiAnToan()
         } catch (err) {
+          // Đọc thẳng `.name`: fetch ném ra DOMException chứ không phải Error,
+          // và quan hệ instanceof giữa hai lớp đó không đáng để đặt cược.
+          const laHuy = (err as { name?: string } | null)?.name === 'AbortError'
+          // Bỏ lượt giữa chừng thì lượt này coi như chưa từng có: đừng đụng
+          // vào state, vì lượt MỚI có thể đã bắt đầu chạy rồi.
+          if (laHuy && !quaHan) return
+
           napHanMuc() // có thể vừa bị chặn vì hết hạn mức
           dungThu()
           // KHÔNG rơi về bốc bài phía client — sẽ phá mạch seed/kiểm chứng.
           setLoi(
-            err instanceof Error
-              ? err.message
-              : 'Không bốc được bài, thử lại nhé.',
+            quaHan
+              ? 'Vũ trụ chưa kịp trả lời. Thử bốc lại một lượt nhé.'
+              : err instanceof Error
+                ? err.message
+                : 'Không bốc được bài, thử lại nhé.',
           )
           setPhase('home')
+        } finally {
+          clearTimeout(hanTimer)
+          if (bocAbort.current === boc) bocAbort.current = null
         }
       }, ENTROPY_WINDOW_MS)
     },
-    [donDep, moKhaiMo, traoBai, napHanMuc],
+    [donDep, moKhaiMo, datDraws, moLuoiAnToan, napHanMuc],
   )
-
-  // Lá đã có nhưng hiệu ứng xáo đã chạy xong trước đó → trao ngay.
-  useEffect(() => {
-    if (
-      draws &&
-      phase === 'shuffling' &&
-      !daTrao.current &&
-      shuffleTimer.current === null
-    ) {
-      traoBai()
-    }
-  }, [draws, phase, traoBai])
 
   const khiDap = useCallback(() => {
     landed.current += 1
@@ -262,9 +333,9 @@ export function RitualPage() {
 
   const lamLai = useCallback(() => {
     donDep()
-    shuffleTimer.current = null
+    daTrao.current = false
     setPhase('home')
-    setDraws(null)
+    datDraws(null)
     setReadingId(null)
     setQuestion('')
     setKhaiMo('')
@@ -273,8 +344,9 @@ export function RitualPage() {
     setLoi(null)
     setXongKhaiMo(false)
     setXongLuanGiai(false)
+    setVongCho(0)
     daMoLuong.current.clear()
-  }, [donDep])
+  }, [donDep, datDraws])
 
   const xemTruocReading: Reading | null = draws
     ? xemTruoc(question, draws)
@@ -341,7 +413,7 @@ export function RitualPage() {
             batDauThu() // bắt đầu thu entropy ngay khi mở ô câu hỏi
             setAskOpen(true)
           }}
-          onShuffleComplete={() => {}}
+          onShuffleComplete={khiXaoXong}
           onLanded={khiDap}
           onMove={() => {}}
         />
@@ -414,9 +486,15 @@ export function RitualPage() {
         </div>
       )}
 
+      {/* Từ vòng múa thêm thứ hai trở đi thì đổi lời: chờ lâu mà lời nhắn vẫn
+          y nguyên thì người dùng không phân biệt được "đang đẹp" với "hỏng
+          rồi". Nói thật là đang chậm, và hạn chót ở HAN_BOC_MS sẽ chốt hạ. */}
       {phase === 'shuffling' && (
         <div className='ui status-pill'>
-          <span className='dot' /> Khẽ di tay trong lúc bài đang xáo…
+          <span className='dot' />{' '}
+          {vongCho === 0
+            ? 'Khẽ di tay trong lúc bài đang xáo…'
+            : 'Vũ trụ đang bận một chút — bộ bài xáo thêm lượt nữa…'}
         </div>
       )}
       {phase === 'dealing' && (
