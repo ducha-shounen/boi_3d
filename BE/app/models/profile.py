@@ -23,13 +23,13 @@ PRONOUN_PAIRS: list[tuple[str, str, str]] = [
 ]
 
 FOCUS_AREAS = [
-    "tinh-cam",
-    "su-nghiep",
-    "tai-chinh",
-    "suc-khoe",
-    "gia-dinh",
-    "hoc-hanh",
-    "ban-than",
+    "relationship",
+    "career",
+    "finance",
+    "health",
+    "family",
+    "study",
+    "self",
 ]
 
 
@@ -53,10 +53,10 @@ class Profile(SQLModel, table=True):
     focus_areas: list[str] = Field(default_factory=list, sa_column=jsonb_column("[]"))
     avoid_topics: list[str] = Field(default_factory=list, sa_column=jsonb_column("[]"))
 
-    tone_pref: str = Field(default="am-ap", sa_column=Column(String(24), nullable=False))
-    depth_pref: str = Field(default="vua", sa_column=Column(String(16), nullable=False))
+    tone_pref: str = Field(default="warm", sa_column=Column(String(24), nullable=False))
+    depth_pref: str = Field(default="medium", sa_column=Column(String(16), nullable=False))
     belief_stance: str = Field(
-        default="tham-khao", sa_column=Column(String(16), nullable=False)
+        default="reflective", sa_column=Column(String(16), nullable=False)
     )
 
     notes: str | None = Field(default=None, sa_column=Column(Text))

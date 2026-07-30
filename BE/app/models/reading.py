@@ -28,22 +28,21 @@ class Reading(SQLModel, table=True):
     created_at: datetime = Field(default_factory=now_utc, sa_column=ts_column(index=True))
 
     question: str = Field(sa_column=Column(Text, nullable=False))
-    # Nhãn phân loại bằng từ khoá — CHỈ để thống kê / lọc lịch sử, không dùng
-    # để lái prompt (nhãn sai sẽ làm hỏng bài đọc).
+    # CHỈ để thống kê/lọc, KHÔNG dùng lái prompt — nhãn sai sẽ hỏng bài đọc.
     intent: str | None = Field(default=None, sa_column=Column(String(32)))
     title: str | None = Field(default=None, sa_column=Column(String(160)))
 
-    # --- Bốc bài: đủ để tái lập chính xác 3 lá đã ra --------------------------
+    # Bốc bài: đủ để tái lập chính xác 3 lá đã ra.
     seed_hex: str = Field(sa_column=Column(String(64), nullable=False))
     # Nguyên liệu dẫn hạt giống, gồm cả server_nonce + server_ts_ns.
     entropy: dict[str, Any] = Field(default_factory=dict, sa_column=jsonb_column())
     algo_version: str = Field(default="shuffle-v1", sa_column=Column(String(24), nullable=False))
-    # {so_lan_riffle, diem_cat: [...], so_lan_lat} — dùng cho lời kể nghi lễ.
+    # {riffle_count, half_flip_count, cut_points, final_cut_point, total_cards}
     shuffle_log: dict[str, Any] = Field(default_factory=dict, sa_column=jsonb_column())
     # [{position, card_id, orientation}] — BẤT BIẾN sau khi ghi.
     cards: list[dict[str, Any]] = Field(default_factory=list, sa_column=jsonb_column("[]"))
 
-    # --- Ngữ cảnh AI: đủ để tái lập chính xác prompt đã gửi -------------------
+    # Ngữ cảnh AI: đủ để tái lập chính xác prompt đã gửi.
     prompt_version: str = Field(default="v1", sa_column=Column(String(16), nullable=False))
     prompt_hash: str | None = Field(default=None, sa_column=Column(String(32)))
     deck_hash: str | None = Field(default=None, sa_column=Column(String(64)))
@@ -56,3 +55,13 @@ class Reading(SQLModel, table=True):
     # Cờ rào chắn: {"sensitive": [...], "post_check": [...]}
     flags: dict[str, Any] = Field(default_factory=dict, sa_column=jsonb_column())
     token_usage: dict[str, Any] = Field(default_factory=dict, sa_column=jsonb_column())
+
+    def add_flags(self, key: str, values: list[str]) -> None:
+        """Hợp nhất cờ vào `flags[key]`.
+
+        Phải tạo dict MỚI rồi gán lại: SQLAlchemy không phát hiện thay đổi
+        in-place bên trong cột JSONB nên sửa tại chỗ sẽ không được ghi xuống DB.
+        """
+        merged = dict(self.flags or {})
+        merged[key] = sorted(set(merged.get(key, [])) | set(values))
+        self.flags = merged

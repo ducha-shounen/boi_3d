@@ -22,79 +22,66 @@ export const SLOTS: [number, number, number][] = [
   [2.2, -0.25, 0.4],
 ]
 
-// --- Bố cục desktop ở pha ĐÃ CÓ KẾT QUẢ ------------------------------------
-// Lúc này nửa dưới màn hình thuộc về bài luận giải, nên ba lá phải dồn lên nửa
-// trên — nếu để nguyên giữa cảnh thì chân lá bị tấm chữ cắt ngang.
-//
-// Con số dẫn ra từ khung nhìn: ở z=8.4 với fov 35°, nửa chiều cao thấy được là
-// 8.4·tan(17.5°) ≈ 2.65, tức cả khung cao ≈ 5.30 world unit.
-//
-// Bản trước nâng 1.25 với cỡ 0.58 thì lá GIỮA (slot y=+0.15) có đỉnh ở
-// 0.15 + 1.25 + 2.54/2 ≈ 2.67 > 2.65 — tức đã tràn khỏi mép trên và bị cắt mất
-// một dải. Hạ xuống và thu nhỏ một chút để cả ba lá lọt trọn trong khung:
-//   lá giữa   đỉnh  0.15 + 1.02 + 1.16 ≈ 2.33  → cách mép trên ~6%
-//   lá hai bên đáy  -0.25 + 1.02 − 1.16 ≈ −0.39 → ~57% tính từ mép trên
-// Nhờ vậy mép trên của mạch chữ (57dvh, xem .doc-bai-dinh trong index.css)
-// vừa đúng chạm chân lá. Đổi một bên thì phải đổi bên kia.
-const NANG_LEN = 1.02
-const CO_DESKTOP = 0.5
-const CO_DESKTOP_KET_QUA = 0.53
+// Bố cục desktop khi đã có kết quả: ba lá dồn lên nửa trên, nhường nửa dưới
+// cho bài luận giải. Con số bám theo khung nhìn (z=8.4, fov 35° → khung cao
+// ≈5.30 world unit) sao cho chân lá vừa chạm mép trên của mạch chữ ở 57dvh
+// (.doc-bai-dinh trong index.css). Đổi một bên thì phải đổi bên kia.
+const LIFT_UP = 1.02
+const SCALE_DESKTOP = 0.5
+const SCALE_DESKTOP_RESULT = 0.53
 
-// --- Bố cục mobile: một lá ở giữa, hai lá kia nép sang bên ------------------
-// Màn dọc quá hẹp để bày ba lá cùng lúc mà vẫn nhìn rõ được hoa văn. Nên ở đây
-// lá đang xem được đưa ra giữa và phóng to, hai lá còn lại lùi ra sau làm nền.
-// Hạ thấp và thu nhỏ cùng nhịp với bản desktop: lá lùi khỏi dòng tiêu đề ASTRA
-// ở góc trên và chừa thêm chỗ cho cụm chấm chọn lá phía dưới.
-const GIUA: [number, number, number] = [0, -0.05, 1.4]
-const BEN_CANH_X = 2.9
-const BEN_CANH_Z = -1.1
-const CO_GIUA = 0.74
-const CO_BEN_CANH = 0.32
+// Mobile: màn dọc quá hẹp để bày ba lá mà vẫn nhìn rõ hoa văn, nên lá đang xem
+// ra giữa và phóng to, hai lá kia lùi ra sau làm nền.
+const CENTER_SLOT: [number, number, number] = [0, -0.05, 1.4]
+const SIDE_X = 2.9
+const SIDE_Z = -1.1
+const SCALE_CENTER = 0.74
+const SCALE_SIDE = 0.32
 
-function boCuc(
+function layoutFor(
   i: number,
-  tieuDiem: number | null,
-  daCoKetQua: boolean,
+  focusIndex: number | null,
+  hasResult: boolean,
 ): { slot: [number, number, number]; scale: number } {
-  if (tieuDiem === null) {
+  if (focusIndex === null) {
     const [x, y, z] = SLOTS[i]
-    if (!daCoKetQua) return { slot: SLOTS[i], scale: CO_DESKTOP }
+    if (!hasResult) return { slot: SLOTS[i], scale: SCALE_DESKTOP }
     // Đã có bài luận giải → nhường nửa dưới cho chữ, ba lá dồn lên và to ra.
-    return { slot: [x, y + NANG_LEN, z], scale: CO_DESKTOP_KET_QUA }
+    return { slot: [x, y + LIFT_UP, z], scale: SCALE_DESKTOP_RESULT }
   }
 
-  if (i === tieuDiem) return { slot: GIUA, scale: CO_GIUA }
+  if (i === focusIndex) return { slot: CENTER_SLOT, scale: SCALE_CENTER }
 
   // Lá đứng trước tiêu điểm nép trái, đứng sau nép phải. Cách nhau một chút
   // theo chiều sâu để hai lá cùng bên không chồng khít lên nhau.
-  const lech = i - tieuDiem
-  const x = lech < 0 ? -BEN_CANH_X : BEN_CANH_X
-  const z = BEN_CANH_Z - (Math.abs(lech) - 1) * 0.5
-  return { slot: [x, -0.1, z], scale: CO_BEN_CANH }
+  const offset = i - focusIndex
+  const x = offset < 0 ? -SIDE_X : SIDE_X
+  const z = SIDE_Z - (Math.abs(offset) - 1) * 0.5
+  return { slot: [x, -0.1, z], scale: SCALE_SIDE }
 }
 
 export function Ritual({
   phase,
   runId,
   draws,
-  tieuDiem = null,
+  focusIndex = null,
   onPick,
   onShuffleComplete,
   onLanded,
   onMove,
-  onChonLa,
+  onSelectCard,
 }: {
   phase: RitualPhase
   runId: number
   draws: Draw[] | null
   /** null = bày cả ba lá (desktop). Số = chỉ số lá đang xem (mobile). */
-  tieuDiem?: number | null
+  focusIndex?: number | null
   onPick: () => void
   onShuffleComplete: () => void
   onLanded: (i: number) => void
   onMove: (label: string | null) => void
   /** Chạm vào một lá ở rìa để đưa nó ra giữa. */
-  onChonLa?: (i: number) => void
+  onSelectCard?: (i: number) => void
 }) {
   const retreated = phase === 'dealing' || phase === 'waiting' || phase === 'result'
 
@@ -113,7 +100,7 @@ export function Ritual({
       {draws &&
         retreated &&
         draws.map((d, i) => {
-          const { slot, scale } = boCuc(i, tieuDiem, phase === 'result')
+          const { slot, scale } = layoutFor(i, focusIndex, phase === 'result')
           return (
             <DrawnCard
               key={`${runId}-${i}`}
@@ -123,7 +110,7 @@ export function Ritual({
               delay={0.15 + i * 0.35}
               revealed // tự lật ngửa: người dùng thấy ngay lá mình bốc
               reversed={d.orientation === 'reversed'}
-              onClick={() => onChonLa?.(i)}
+              onClick={() => onSelectCard?.(i)}
               onLanded={() => onLanded(i)}
             />
           )

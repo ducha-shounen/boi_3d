@@ -6,7 +6,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 
-class TaoUserIn(BaseModel):
+class CreateUserIn(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     display_name: str | None = Field(default=None, max_length=120)
     # Bỏ trống thì hệ thống tự sinh mật khẩu tạm.
@@ -14,15 +14,11 @@ class TaoUserIn(BaseModel):
     role: str = Field(default="user", pattern="^(admin|user)$")
 
 
-class SuaUserIn(BaseModel):
+class UpdateUserIn(BaseModel):
     display_name: str | None = Field(default=None, max_length=120)
     is_active: bool | None = None
     role: str | None = Field(default=None, pattern="^(admin|user)$")
-    # Hạn mức bốc bài mỗi ngày của riêng người này.
-    #   bỏ trống  → không đổi
-    #   -1        → quay về mặc định hệ thống (lưu NULL trong DB)
-    #   0         → khoá bốc bài
-    #   1..200    → hạn mức riêng
+    # bỏ trống → không đổi | -1 → về mặc định hệ thống | 0 → khoá | 1..200
     daily_limit: int | None = Field(default=None, ge=-1, le=200)
 
 
@@ -40,11 +36,11 @@ class UserAdminOut(BaseModel):
     # None = đang theo mặc định hệ thống.
     daily_limit: int | None = None
     # Hạn mức thực tế đang áp dụng + số lượt đã dùng hôm nay.
-    gioi_han_hieu_luc: int = 0
-    da_dung_hom_nay: int = 0
+    effective_daily_limit: int = 0
+    used_today: int = 0
 
 
-class MatKhauMoiOut(BaseModel):
+class NewPasswordOut(BaseModel):
     user: UserAdminOut
     # Chỉ hiện MỘT LẦN ngay sau khi tạo/reset — hệ thống không lưu bản thô.
     password: str

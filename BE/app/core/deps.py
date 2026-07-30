@@ -7,7 +7,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.security import doc_access_token
+from app.core.security import decode_access_token
 from app.db import get_session
 from app.models.user import ROLE_ADMIN, User
 
@@ -15,10 +15,10 @@ from app.models.user import ROLE_ADMIN, User
 bearer = HTTPBearer(auto_error=False)
 
 
-def _loi_401(chi_tiet: str) -> HTTPException:
+def _unauthorized_error(get_reading_detail: str) -> HTTPException:
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
-        detail=chi_tiet,
+        detail=get_reading_detail,
         headers={"WWW-Authenticate": "Bearer"},
     )
 
@@ -28,20 +28,20 @@ async def get_current_user(
     session: Annotated[AsyncSession, Depends(get_session)],
 ) -> User:
     if cred is None:
-        raise _loi_401("Bạn cần đăng nhập.")
+        raise _unauthorized_error("Bạn cần đăng nhập.")
 
-    payload = doc_access_token(cred.credentials)
+    payload = decode_access_token(cred.credentials)
     if payload is None:
-        raise _loi_401("Phiên đã hết hạn, đăng nhập lại nhé.")
+        raise _unauthorized_error("Phiên đã hết hạn, đăng nhập lại nhé.")
 
     try:
         user_id = uuid.UUID(payload["sub"])
     except (KeyError, ValueError):
-        raise _loi_401("Token không hợp lệ.") from None
+        raise _unauthorized_error("Token không hợp lệ.") from None
 
     user = await session.get(User, user_id)
     if user is None:
-        raise _loi_401("Tài khoản không tồn tại.")
+        raise _unauthorized_error("Tài khoản không tồn tại.")
     if not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="Tài khoản đã bị khoá."

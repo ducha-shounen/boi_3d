@@ -5,27 +5,27 @@
 
 import { useEffect, useState } from 'react'
 import {
-  layHoSo,
-  layKyUc,
-  layTuyChonHoSo,
-  luuHoSo,
-  xoaKyUc,
-  type HoSo,
-  type KyUc,
-  type TuyChonHoSo,
+  getProfile,
+  getMemory,
+  getProfileOptions,
+  saveProfile,
+  clearMemory,
+  type Profile,
+  type Memory,
+  type ProfileOptions,
 } from '../lib/api'
 
-const NHAN_CHU_DE: Record<string, string> = {
-  'tinh-cam': 'Tình cảm',
-  'su-nghiep': 'Sự nghiệp',
-  'tai-chinh': 'Tài chính',
-  'suc-khoe': 'Sức khoẻ',
-  'gia-dinh': 'Gia đình',
-  'hoc-hanh': 'Học hành',
-  'ban-than': 'Bản thân',
+const TOPIC_LABELS: Record<string, string> = {
+  'relationship': 'Tình cảm',
+  'career': 'Sự nghiệp',
+  'finance': 'Tài chính',
+  'health': 'Sức khoẻ',
+  'family': 'Gia đình',
+  'study': 'Học hành',
+  'self': 'Bản thân',
 }
 
-const HO_SO_RONG: HoSo = {
+const EMPTY_PROFILE: Profile = {
   display_name: null,
   birth_date: null,
   birth_time: null,
@@ -36,61 +36,61 @@ const HO_SO_RONG: HoSo = {
   occupation: null,
   focus_areas: [],
   avoid_topics: [],
-  tone_pref: 'am-ap',
-  depth_pref: 'vua',
-  belief_stance: 'tham-khao',
+  tone_pref: 'warm',
+  depth_pref: 'medium',
+  belief_stance: 'reflective',
   notes: null,
 }
 
 export function ProfilePage() {
-  const [hs, setHs] = useState<HoSo>(HO_SO_RONG)
-  const [tc, setTc] = useState<TuyChonHoSo | null>(null)
-  const [ky, setKy] = useState<KyUc | null>(null)
-  const [dangLuu, setDangLuu] = useState(false)
-  const [thongBao, setThongBao] = useState<string | null>(null)
+  const [profile, setProfile] = useState<Profile>(EMPTY_PROFILE)
+  const [options, setOptions] = useState<ProfileOptions | null>(null)
+  const [memory, setMemory] = useState<Memory | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
 
   useEffect(() => {
     void (async () => {
       const [o, h, k] = await Promise.all([
-        layTuyChonHoSo(),
-        layHoSo(),
-        layKyUc(),
+        getProfileOptions(),
+        getProfile(),
+        getMemory(),
       ])
-      setTc(o)
-      setHs({ ...HO_SO_RONG, ...h })
-      setKy(k)
+      setOptions(o)
+      setProfile({ ...EMPTY_PROFILE, ...h })
+      setMemory(k)
     })()
   }, [])
 
-  const doi = <K extends keyof HoSo>(k: K, v: HoSo[K]) =>
-    setHs((s) => ({ ...s, [k]: v }))
+  const update = <K extends keyof Profile>(k: K, v: Profile[K]) =>
+    setProfile((s) => ({ ...s, [k]: v }))
 
-  const batChuDe = (cd: string) =>
-    setHs((s) => ({
+  const toggleFocusArea = (topic: string) =>
+    setProfile((s) => ({
       ...s,
-      focus_areas: s.focus_areas.includes(cd)
-        ? s.focus_areas.filter((x) => x !== cd)
-        : [...s.focus_areas, cd],
+      focus_areas: s.focus_areas.includes(topic)
+        ? s.focus_areas.filter((x) => x !== topic)
+        : [...s.focus_areas, topic],
     }))
 
-  const luu = async () => {
-    setDangLuu(true)
-    setThongBao(null)
+  const save = async () => {
+    setSaving(true)
+    setMessage(null)
     try {
-      await luuHoSo(hs)
-      setThongBao('Đã lưu. Lượt xem bài tiếp theo sẽ dùng hồ sơ mới.')
+      await saveProfile(profile)
+      setMessage('Đã lưu. Lượt xem bài tiếp theo sẽ dùng hồ sơ mới.')
     } catch (e) {
-      setThongBao(e instanceof Error ? e.message : 'Không lưu được.')
+      setMessage(e instanceof Error ? e.message : 'Không lưu được.')
     } finally {
-      setDangLuu(false)
+      setSaving(false)
     }
   }
 
-  const quenHet = async () => {
+  const forgetAll = async () => {
     if (!confirm('Xoá sạch mọi thứ vũ trụ đang nhớ về bạn? Lịch sử các lượt vẫn còn.'))
       return
-    await xoaKyUc()
-    setKy(await layKyUc())
+    await clearMemory()
+    setMemory(await getMemory())
   }
 
   return (
@@ -106,8 +106,8 @@ export function ProfilePage() {
           <label className='o'>
             <span>Tên gọi</span>
             <input
-              value={hs.display_name ?? ''}
-              onChange={(e) => doi('display_name', e.target.value || null)}
+              value={profile.display_name ?? ''}
+              onChange={(e) => update('display_name', e.target.value || null)}
               placeholder='Vũ trụ nên gọi bạn là gì?'
             />
           </label>
@@ -116,8 +116,8 @@ export function ProfilePage() {
             <span>Ngày sinh</span>
             <input
               type='date'
-              value={hs.birth_date ?? ''}
-              onChange={(e) => doi('birth_date', e.target.value || null)}
+              value={profile.birth_date ?? ''}
+              onChange={(e) => update('birth_date', e.target.value || null)}
             />
           </label>
 
@@ -126,16 +126,16 @@ export function ProfilePage() {
               Xưng hô <em>— quan trọng nhất</em>
             </span>
             <div className='chip-hang'>
-              {(tc?.pronoun_pairs ?? []).map((p) => (
+              {(options?.pronoun_pairs ?? []).map((p) => (
                 <button
                   key={p.key}
                   type='button'
-                  className={`chip${hs.pronoun_pair === p.key ? ' chip-chon' : ''}`}
+                  className={`chip${profile.pronoun_pair === p.key ? ' chip-chon' : ''}`}
                   onClick={() =>
-                    doi('pronoun_pair', hs.pronoun_pair === p.key ? null : p.key)
+                    update('pronoun_pair', profile.pronoun_pair === p.key ? null : p.key)
                   }
                 >
-                  {p.nhan}
+                  {p.label}
                 </button>
               ))}
             </div>
@@ -144,30 +144,30 @@ export function ProfilePage() {
           <label className='o'>
             <span>Công việc</span>
             <input
-              value={hs.occupation ?? ''}
-              onChange={(e) => doi('occupation', e.target.value || null)}
+              value={profile.occupation ?? ''}
+              onChange={(e) => update('occupation', e.target.value || null)}
             />
           </label>
 
           <label className='o'>
             <span>Tình trạng mối quan hệ</span>
             <input
-              value={hs.relationship_status ?? ''}
-              onChange={(e) => doi('relationship_status', e.target.value || null)}
+              value={profile.relationship_status ?? ''}
+              onChange={(e) => update('relationship_status', e.target.value || null)}
             />
           </label>
 
           <label className='o o-rong'>
             <span>Bạn quan tâm điều gì</span>
             <div className='chip-hang'>
-              {(tc?.focus_areas ?? []).map((cd) => (
+              {(options?.focus_areas ?? []).map((topic) => (
                 <button
-                  key={cd}
+                  key={topic}
                   type='button'
-                  className={`chip${hs.focus_areas.includes(cd) ? ' chip-chon' : ''}`}
-                  onClick={() => batChuDe(cd)}
+                  className={`chip${profile.focus_areas.includes(topic) ? ' chip-chon' : ''}`}
+                  onClick={() => toggleFocusArea(topic)}
                 >
-                  {NHAN_CHU_DE[cd] ?? cd}
+                  {TOPIC_LABELS[topic] ?? topic}
                 </button>
               ))}
             </div>
@@ -176,38 +176,38 @@ export function ProfilePage() {
           <label className='o'>
             <span>Giọng đọc</span>
             <select
-              value={hs.tone_pref}
-              onChange={(e) => doi('tone_pref', e.target.value as HoSo['tone_pref'])}
+              value={profile.tone_pref}
+              onChange={(e) => update('tone_pref', e.target.value as Profile['tone_pref'])}
             >
-              <option value='am-ap'>Ấm áp, đồng cảm</option>
-              <option value='thang-than'>Thẳng thắn, ít vòng vo</option>
-              <option value='huyen-bi'>Huyền bí, nhiều hình ảnh</option>
+              <option value='warm'>Ấm áp, đồng cảm</option>
+              <option value='direct'>Thẳng thắn, ít vòng vo</option>
+              <option value='mystical'>Huyền bí, nhiều hình ảnh</option>
             </select>
           </label>
 
           <label className='o'>
             <span>Độ dài</span>
             <select
-              value={hs.depth_pref}
-              onChange={(e) => doi('depth_pref', e.target.value as HoSo['depth_pref'])}
+              value={profile.depth_pref}
+              onChange={(e) => update('depth_pref', e.target.value as Profile['depth_pref'])}
             >
-              <option value='ngan'>Ngắn gọn</option>
-              <option value='vua'>Vừa phải</option>
-              <option value='sau'>Đào sâu</option>
+              <option value='short'>Ngắn gọn</option>
+              <option value='medium'>Vừa phải</option>
+              <option value='deep'>Đào sâu</option>
             </select>
           </label>
 
           <label className='o'>
             <span>Bạn xem tarot như</span>
             <select
-              value={hs.belief_stance}
+              value={profile.belief_stance}
               onChange={(e) =>
-                doi('belief_stance', e.target.value as HoSo['belief_stance'])
+                update('belief_stance', e.target.value as Profile['belief_stance'])
               }
             >
-              <option value='tham-khao'>Một cách phản tư</option>
-              <option value='tin'>Mình tin vào tarot</option>
-              <option value='hoai-nghi'>Mình khá hoài nghi</option>
+              <option value='reflective'>Một cách phản tư</option>
+              <option value='believer'>Mình tin vào tarot</option>
+              <option value='skeptic'>Mình khá hoài nghi</option>
             </select>
           </label>
 
@@ -216,51 +216,51 @@ export function ProfilePage() {
             <textarea
               rows={3}
               maxLength={500}
-              value={hs.notes ?? ''}
-              onChange={(e) => doi('notes', e.target.value || null)}
+              value={profile.notes ?? ''}
+              onChange={(e) => update('notes', e.target.value || null)}
               placeholder='Hoàn cảnh, điều đang bận tâm…'
             />
           </label>
         </div>
 
         <div className='hang-nut'>
-          <button className='auth-cta nut-vua' onClick={() => void luu()} disabled={dangLuu}>
-            {dangLuu ? 'Đang lưu…' : 'Lưu hồ sơ'}
+          <button className='auth-cta nut-vua' onClick={() => void save()} disabled={saving}>
+            {saving ? 'Đang lưu…' : 'Lưu hồ sơ'}
           </button>
-          {thongBao && <span className='ghi-chu'>{thongBao}</span>}
+          {message && <span className='ghi-chu'>{message}</span>}
         </div>
 
         <h2 className='trang-tieu-de-phu'>Vũ trụ nhớ gì về bạn</h2>
-        {ky && ky.readings_count === 0 ? (
+        {memory && memory.readings_count === 0 ? (
           <p className='trang-mo-ta'>Chưa có gì — hãy xem một lượt bài trước đã.</p>
         ) : (
-          ky && (
+          memory && (
             <div className='ky-uc'>
               <p className='ky-uc-dong'>
-                Bạn đã xem <strong>{ky.readings_count}</strong> lượt.
+                Bạn đã xem <strong>{memory.readings_count}</strong> lượt.
               </p>
-              {ky.rolling_summary && (
-                <blockquote className='ky-uc-tom-tat'>{ky.rolling_summary}</blockquote>
+              {memory.rolling_summary && (
+                <blockquote className='ky-uc-tom-tat'>{memory.rolling_summary}</blockquote>
               )}
-              {Object.keys(ky.recurring_themes).length > 0 && (
+              {Object.keys(memory.recurring_themes).length > 0 && (
                 <p className='ky-uc-dong'>
                   Chủ đề hay trở lại:{' '}
-                  {Object.entries(ky.recurring_themes)
+                  {Object.entries(memory.recurring_themes)
                     .sort((a, b) => b[1] - a[1])
-                    .map(([k, v]) => `${NHAN_CHU_DE[k] ?? k} (${v})`)
+                    .map(([k, v]) => `${TOPIC_LABELS[k] ?? k} (${v})`)
                     .join(' · ')}
                 </p>
               )}
-              {ky.la_hay_ra.length > 0 && (
+              {memory.top_cards.length > 0 && (
                 <div className='ky-uc-la'>
-                  {ky.la_hay_ra.map((l) => (
+                  {memory.top_cards.map((l) => (
                     <span key={l.card_id} className='la-chip'>
-                      {l.name} <b>×{l.n}</b>
+                      {l.name} <b>×{l.count}</b>
                     </span>
                   ))}
                 </div>
               )}
-              <button className='nut-nguy-hiem' onClick={() => void quenHet()}>
+              <button className='nut-nguy-hiem' onClick={() => void forgetAll()}>
                 Xoá sạch ký ức
               </button>
             </div>

@@ -23,11 +23,11 @@ log = logging.getLogger("astra.deepseek")
 _client: AsyncOpenAI | None = None
 
 
-def lay_client() -> AsyncOpenAI:
+def get_client() -> AsyncOpenAI:
     global _client
     if _client is None:
         if not settings.DEEPSEEK_API_KEY:
-            raise LoiDeepSeek("Chưa cấu hình DEEPSEEK_API_KEY.")
+            raise DeepSeekError("Chưa cấu hình DEEPSEEK_API_KEY.")
         _client = AsyncOpenAI(
             api_key=settings.DEEPSEEK_API_KEY,
             base_url=settings.DEEPSEEK_BASE_URL,
@@ -37,26 +37,26 @@ def lay_client() -> AsyncOpenAI:
     return _client
 
 
-class LoiDeepSeek(Exception):
+class DeepSeekError(Exception):
     """Lỗi khi gọi model. Thông điệp đã sẵn sàng để hiện cho người dùng."""
 
-    def __init__(self, thong_diep: str = "Vũ trụ đang bận, thử lại một chút nhé.") -> None:
-        super().__init__(thong_diep)
-        self.thong_diep = thong_diep
+    def __init__(self, message: str = "Vũ trụ đang bận, thử lại một chút nhé.") -> None:
+        super().__init__(message)
+        self.message = message
 
 
 @dataclass
-class KetQuaStream:
+class ChatResult:
     """Gom kết quả sau khi stream xong."""
 
-    van_ban: str = ""
-    suy_nghi: str = ""
+    text: str = ""
+    reasoning: str = ""
     finish_reason: str | None = None
     usage: dict[str, Any] = field(default_factory=dict)
     model: str = ""
 
 
-def _doc_usage(usage: Any) -> dict[str, Any]:
+def _extract_usage(usage: Any) -> dict[str, Any]:
     """Trích số token, giữ cả hai trường cache của DeepSeek nếu có.
 
     `prompt_cache_hit_tokens` / `prompt_cache_miss_tokens` chính là thước đo
@@ -64,18 +64,18 @@ def _doc_usage(usage: Any) -> dict[str, Any]:
     """
     if usage is None:
         return {}
-    ra = {
+    result = {
         "prompt_tokens": getattr(usage, "prompt_tokens", None),
         "completion_tokens": getattr(usage, "completion_tokens", None),
         "total_tokens": getattr(usage, "total_tokens", None),
     }
-    for ten in ("prompt_cache_hit_tokens", "prompt_cache_miss_tokens"):
-        gt = getattr(usage, ten, None)
+    for key in ("prompt_cache_hit_tokens", "prompt_cache_miss_tokens"):
+        gt = getattr(usage, key, None)
         if gt is None and hasattr(usage, "model_extra"):
-            gt = (usage.model_extra or {}).get(ten)
+            gt = (usage.model_extra or {}).get(key)
         if gt is not None:
-            ra[ten] = gt
-    return {k: v for k, v in ra.items() if v is not None}
+            result[key] = gt
+    return {k: v for k, v in result.items() if v is not None}
 
 
 def _extra_body(thinking: bool) -> dict[str, Any]:
@@ -97,8 +97,8 @@ async def stream_chat(
     Mảnh của sự kiện 'done' là chuỗi rỗng; phần tổng kết lấy qua biến bao ngoài
     (xem gọi_stream_gom).
     """
-    client = lay_client()
-    tham_so: dict[str, Any] = {
+    client = get_client()
+    params: dict[str, Any] = {
         "model": model,
         "messages": messages,
         "max_tokens": max_tokens,
@@ -108,28 +108,28 @@ async def stream_chat(
         "extra_body": _extra_body(thinking),
     }
     if thinking:
-        tham_so["reasoning_effort"] = settings.DEEPSEEK_REASONING_EFFORT
+        params["reasoning_effort"] = settings.DEEPSEEK_REASONING_EFFORT
 
     try:
-        stream = await client.chat.completions.create(**tham_so)
+        stream = await client.chat.completions.create(**params)
     except Exception as exc:
         log.exception("Gọi DeepSeek thất bại")
-        raise LoiDeepSeek() from exc
+        raise DeepSeekError() from exc
 
     try:
         async for chunk in stream:
             if chunk.usage is not None:
                 # JSON chứ không phải repr() — bên nhận parse bằng json.loads,
                 # không bao giờ dùng eval.
-                yield ("usage", json.dumps(_doc_usage(chunk.usage)))
+                yield ("usage", json.dumps(_extract_usage(chunk.usage)))
             if not chunk.choices:
                 continue
             delta = chunk.choices[0].delta
             fr = chunk.choices[0].finish_reason
 
-            ly_do = getattr(delta, "reasoning_content", None)
-            if ly_do:
-                yield ("thinking", ly_do)
+            reason = getattr(delta, "reasoning_content", None)
+            if reason:
+                yield ("thinking", reason)
 
             if delta.content:
                 yield ("chunk", delta.content)
@@ -138,20 +138,20 @@ async def stream_chat(
                 yield ("finish", fr)
     except Exception as exc:
         log.exception("Đứt giữa chừng khi đang stream DeepSeek")
-        raise LoiDeepSeek() from exc
+        raise DeepSeekError() from exc
 
 
-async def chat_khong_stream(
+async def chat_non_stream(
     messages: list[dict[str, str]],
     *,
     model: str,
     max_tokens: int,
     temperature: float,
     thinking: bool = False,
-) -> KetQuaStream:
+) -> ChatResult:
     """Đường dự phòng khi client không dùng được SSE."""
-    client = lay_client()
-    tham_so: dict[str, Any] = {
+    client = get_client()
+    params: dict[str, Any] = {
         "model": model,
         "messages": messages,
         "max_tokens": max_tokens,
@@ -160,19 +160,19 @@ async def chat_khong_stream(
         "extra_body": _extra_body(thinking),
     }
     if thinking:
-        tham_so["reasoning_effort"] = settings.DEEPSEEK_REASONING_EFFORT
+        params["reasoning_effort"] = settings.DEEPSEEK_REASONING_EFFORT
 
     try:
-        res = await client.chat.completions.create(**tham_so)
+        res = await client.chat.completions.create(**params)
     except Exception as exc:
         log.exception("Gọi DeepSeek (không stream) thất bại")
-        raise LoiDeepSeek() from exc
+        raise DeepSeekError() from exc
 
-    lua_chon = res.choices[0]
-    return KetQuaStream(
-        van_ban=lua_chon.message.content or "",
-        suy_nghi=getattr(lua_chon.message, "reasoning_content", "") or "",
-        finish_reason=lua_chon.finish_reason,
-        usage=_doc_usage(res.usage),
+    choice = res.choices[0]
+    return ChatResult(
+        text=choice.message.content or "",
+        reasoning=getattr(choice.message, "reasoning_content", "") or "",
+        finish_reason=choice.finish_reason,
+        usage=_extract_usage(res.usage),
         model=res.model or model,
     )

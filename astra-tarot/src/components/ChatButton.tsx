@@ -1,37 +1,33 @@
 // Nút chat nổi + khung hội thoại kiểu messenger.
 //
-// Ô hỏi tiếp trước đây nằm chèn giữa mạch đọc, nên vừa chiếm chỗ của bài luận
-// giải vừa tự tạo thêm một vùng cuộn lồng nhau. Nay nó thu về một nút tròn ở
-// góc dưới phải; bấm mới bung khung hội thoại.
-//
 // <ChatBox> luôn được mount, chỉ ẩn/hiện bằng CSS: tháo ra khỏi cây DOM là mất
 // sạch hội thoại mỗi lần người dùng đóng khung lại.
 
 import { useEffect, useState } from 'react'
 import { ChatBox } from './ChatBox'
 
-export function ChatNoi({ readingId }: { readingId: string }) {
-  const [mo, setMo] = useState(false)
+export function ChatButton({ readingId }: { readingId: string }) {
+  const [open, setOpen] = useState(false)
 
   useEffect(() => {
-    if (!mo) return
-    const phim = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMo(false)
+    if (!open) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
     }
-    window.addEventListener('keydown', phim)
-    return () => window.removeEventListener('keydown', phim)
-  }, [mo])
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [open])
 
   return (
     <>
       <button
-        className={`chat-nut${mo ? ' chat-nut-mo' : ''}`}
-        aria-label={mo ? 'Đóng hỏi thêm' : 'Hỏi thêm về trải bài này'}
-        aria-expanded={mo}
+        className={`chat-nut${open ? ' chat-nut-mo' : ''}`}
+        aria-label={open ? 'Đóng hỏi thêm' : 'Hỏi thêm về trải bài này'}
+        aria-expanded={open}
         aria-controls='khung-chat'
-        onClick={() => setMo((v) => !v)}
+        onClick={() => setOpen((v) => !v)}
       >
-        {mo ? (
+        {open ? (
           <svg viewBox='0 0 24 24' aria-hidden='true'>
             <path
               d='M6 6l12 12M18 6L6 18'
@@ -55,14 +51,14 @@ export function ChatNoi({ readingId }: { readingId: string }) {
       </button>
 
       <div
-        className={`chat-nen${mo ? ' chat-nen-hien' : ''}`}
-        onClick={() => setMo(false)}
+        className={`chat-nen${open ? ' chat-nen-hien' : ''}`}
+        onClick={() => setOpen(false)}
         aria-hidden='true'
       />
 
       <section
         id='khung-chat'
-        className={`chat-khung${mo ? ' chat-khung-mo' : ''}`}
+        className={`chat-khung${open ? ' chat-khung-mo' : ''}`}
       >
         <header className='chat-dau'>
           <span className='chat-dau-ten'>Hỏi thêm về trải bài</span>
@@ -70,7 +66,7 @@ export function ChatNoi({ readingId }: { readingId: string }) {
               trong ChatBox. */}
           <button
             className='chat-dau-dong'
-            onClick={() => setMo(false)}
+            onClick={() => setOpen(false)}
             aria-label='Đóng'
           >
             ×

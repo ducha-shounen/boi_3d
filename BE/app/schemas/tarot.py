@@ -20,31 +20,31 @@ class EntropyIn(BaseModel):
     source: str = Field(default="", max_length=32)
 
 
-class BocBaiIn(BaseModel):
+class DrawCardsIn(BaseModel):
     question: str = Field(min_length=1, max_length=DAI_CAU_HOI_TOI_DA)
     entropy: EntropyIn = Field(default_factory=EntropyIn)
 
     @field_validator("question")
     @classmethod
-    def khong_de_trong(cls, v: str) -> str:
+    def must_not_be_blank(cls, v: str) -> str:
         v = v.strip()
         if not v:
             raise ValueError("Câu hỏi không được để trống.")
         return v
 
 
-class LaBocOut(BaseModel):
+class DrawnCardOut(BaseModel):
     position: str
     card_id: str
     orientation: Literal["upright", "reversed"]
 
 
-class BocBaiOut(BaseModel):
+class DrawCardsOut(BaseModel):
     reading_id: uuid.UUID
     created_at: datetime
     question: str
     intent: str | None
-    cards: list[LaBocOut]
+    cards: list[DrawnCardOut]
     seed_hex: str
     algo_version: str
     shuffle_log: dict[str, Any]
@@ -52,19 +52,19 @@ class BocBaiOut(BaseModel):
     status: str
 
 
-class HoiTiepIn(BaseModel):
+class FollowupIn(BaseModel):
     content: str = Field(min_length=1, max_length=1000)
 
     @field_validator("content")
     @classmethod
-    def khong_de_trong(cls, v: str) -> str:
+    def must_not_be_blank(cls, v: str) -> str:
         v = v.strip()
         if not v:
             raise ValueError("Câu hỏi không được để trống.")
         return v
 
 
-class TinNhanOut(BaseModel):
+class MessageOut(BaseModel):
     id: uuid.UUID
     seq: int
     role: str
@@ -76,7 +76,7 @@ class TinNhanOut(BaseModel):
     finish_reason: str | None = None
 
     @classmethod
-    def tu_model(cls, m: Any) -> "TinNhanOut":
+    def from_model(cls, m: Any) -> "MessageOut":
         return cls(
             id=m.id,
             seq=m.seq,
@@ -89,12 +89,12 @@ class TinNhanOut(BaseModel):
         )
 
 
-class KiemChungOut(BaseModel):
+class VerifyOut(BaseModel):
     reading_id: uuid.UUID
     seed_hex: str
     algo_version: str
-    stored: list[LaBocOut]
-    recomputed: list[LaBocOut]
+    stored: list[DrawnCardOut]
+    recomputed: list[DrawnCardOut]
     match: bool
     # Dẫn lại seed từ nguyên liệu đã lưu — chứng minh cả phép băm cũng đúng.
     seed_match: bool

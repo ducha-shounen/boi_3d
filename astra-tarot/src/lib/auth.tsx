@@ -15,13 +15,13 @@ import {
 } from 'react'
 import {
   apiJson,
-  datCallbackHetPhien,
-  datToken,
-  lamMoiPhien,
-  layPhienGanNhat,
+  setSessionExpiredCallback,
+  setToken,
+  refreshSession,
+  getLastSession,
 } from './http'
 
-export type NguoiDung = {
+export type User = {
   id: string
   username: string
   role: 'admin' | 'user'
@@ -30,42 +30,39 @@ export type NguoiDung = {
   is_active: boolean
 }
 
-type PhienOut = {
+type SessionResponse = {
   access_token: string
   expires_in: number
-  user: NguoiDung
+  user: User
 }
 
-type BoiCanh = {
-  user: NguoiDung | null
-  dangTai: boolean
-  dangNhap: (username: string, password: string) => Promise<void>
-  dangXuat: () => Promise<void>
-  capNhatUser: (u: NguoiDung) => void
+type AuthContextValue = {
+  user: User | null
+  isLoading: boolean
+  login: (username: string, password: string) => Promise<void>
+  logout: () => Promise<void>
+  setUser: (u: User) => void
 }
 
-const Ctx = createContext<BoiCanh | null>(null)
+const Ctx = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<NguoiDung | null>(null)
-  const [dangTai, setDangTai] = useState(true)
+  const [user, setUser] = useState<User | null>(null)
+  const [isLoading, setDangTai] = useState(true)
 
-  // Khôi phục phiên khi mở lại trang.
-  //
-  // Phải đi qua `lamMoiPhien()` chứ KHÔNG gọi thẳng /auth/refresh: hàm đó có
-  // khoá single-flight. <StrictMode> chạy effect này hai lần ở dev, mà refresh
-  // token thì xoay vòng — gọi thẳng sẽ khiến lần hai gửi lại token đã dùng,
-  // server coi là bị đánh cắp và thu hồi cả phiên.
+  // Phải qua `refreshSession()` (có khoá single-flight) chứ không gọi thẳng
+  // /auth/refresh: <StrictMode> chạy effect hai lần, mà refresh token xoay vòng
+  // — lần hai gửi lại token đã dùng thì server coi là bị đánh cắp, thu hồi phiên.
   useEffect(() => {
     let huy = false
     ;(async () => {
-      const ok = await lamMoiPhien()
+      const ok = await refreshSession()
       if (huy) return
       if (ok) {
-        const p = layPhienGanNhat<PhienOut>()
+        const p = getLastSession<SessionResponse>()
         if (p) setUser(p.user)
       } else {
-        datToken(null)
+        setToken(null)
         setUser(null)
       }
       setDangTai(false)
@@ -77,39 +74,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Khi phiên chết hẳn giữa chừng, đá về trạng thái chưa đăng nhập.
   useEffect(() => {
-    datCallbackHetPhien(() => setUser(null))
-    return () => datCallbackHetPhien(null)
+    setSessionExpiredCallback(() => setUser(null))
+    return () => setSessionExpiredCallback(null)
   }, [])
 
-  const dangNhap = useCallback(async (username: string, password: string) => {
-    const p = await apiJson<PhienOut>('/auth/login', {
+  const login = useCallback(async (username: string, password: string) => {
+    const p = await apiJson<SessionResponse>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ username, password }),
-      boQuaLamMoi: true,
+      skipRefresh: true,
     })
-    datToken(p.access_token)
+    setToken(p.access_token)
     setUser(p.user)
   }, [])
 
-  const dangXuat = useCallback(async () => {
+  const logout = useCallback(async () => {
     try {
       await apiJson<void>('/auth/logout', { method: 'POST' })
     } catch {
       // đăng xuất phía client vẫn phải xảy ra dù server có lỗi
     }
-    datToken(null)
+    setToken(null)
     setUser(null)
   }, [])
 
-  const giaTri = useMemo<BoiCanh>(
-    () => ({ user, dangTai, dangNhap, dangXuat, capNhatUser: setUser }),
-    [user, dangTai, dangNhap, dangXuat],
+  const giaTri = useMemo<AuthContextValue>(
+    () => ({ user, isLoading, login, logout, setUser: setUser }),
+    [user, isLoading, login, logout],
   )
 
   return <Ctx.Provider value={giaTri}>{children}</Ctx.Provider>
 }
 
-export function useAuth(): BoiCanh {
+export function useAuth(): AuthContextValue {
   const ctx = useContext(Ctx)
   if (!ctx) throw new Error('useAuth phải nằm trong <AuthProvider>')
   return ctx

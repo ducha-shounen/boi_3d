@@ -5,7 +5,7 @@ const TW = 1024,
   TH = 1792
 type Ctx = CanvasRenderingContext2D
 
-// tâm hoạ tiết + khung ô ảnh trung tâm (chừa chỗ cho chữ trên/dưới)
+// tâm hoạ tiết + frame ô ảnh trung tâm (chừa chỗ cho chữ trên/dưới)
 const CX = TW / 2,
   CY = TH / 2 - 10
 const WIN_Y = 300,
@@ -160,7 +160,7 @@ function spikeStar(
   x.closePath()
 }
 
-/* ─── MẶT SAU: lớp sao động (trong suốt, vẽ lại mỗi khung) ─────────────── */
+// MẶT SAU: lớp sao động (trong suốt, vẽ lại mỗi khung hình)
 
 const SW = 512,
   SH = 896
@@ -196,28 +196,28 @@ const STARS: Star[] = []
 // <TarotCard> tự dựng một bản riêng, nên lúc trải ba lá là ba canvas 512×896
 // cùng vẽ lại và cùng đẩy lên GPU 24 lần mỗi giây (~130 MB/s) hoàn toàn vô ích.
 // Giữ một bản dùng chung; nó sống suốt vòng đời trang nên không dispose.
-let _lopSao: { material: THREE.MeshBasicMaterial; update: (t: number) => void } | null = null
+let _starLayerCache: { material: THREE.MeshBasicMaterial; update: (t: number) => void } | null = null
 
 export function makeStarLayer() {
-  if (_lopSao) return _lopSao
-  _lopSao = dungLopSao()
-  return _lopSao
+  if (_starLayerCache) return _starLayerCache
+  _starLayerCache = buildStarLayer()
+  return _starLayerCache
 }
 
 // Nhịp vẽ lại nằm ở ĐÂY chứ không ở phía người gọi: nhiều lá cùng gọi update()
 // trong một khung hình thì chỉ lần đầu tốn công, các lần sau rơi vào cửa sổ và
 // trở thành lệnh rỗng.
-const NHIP_SAO = 1 / 24
+const STAR_UPDATE_RATE = 1 / 24
 
-function dungLopSao() {
+function buildStarLayer() {
   const c = canvas(SW, SH),
     x = c.getContext('2d')!
   const texture = tex(c, true)
-  let lanCuoi = -Infinity
+  let lastUpdate = -Infinity
 
   const update = (t: number) => {
-    if (t - lanCuoi < NHIP_SAO) return
-    lanCuoi = t
+    if (t - lastUpdate < STAR_UPDATE_RATE) return
+    lastUpdate = t
     x.clearRect(0, 0, SW, SH)
     for (const s of STARS) {
       const tw = 0.55 + 0.45 * Math.sin(t * s.sp + s.ph)
@@ -254,7 +254,7 @@ function dungLopSao() {
   return { material, update }
 }
 
-/* ─── MẶT SAU: ma pháp trận ───────────────────────────────────────────── */
+// MẶT SAU: ma pháp trận
 
 const GLYPHS = '☉☽☿♀♂♃♄♅♆⛢♈♉♊♋♌♍'
 
@@ -358,15 +358,15 @@ function drawMagicCircle(x: Ctx, color: string | CanvasGradient, faint: boolean)
 // Ma pháp trận ở mặt sau cũng giống hệt nhau ở cả 78 lá → bốn map chỉ vẽ MỘT
 // lần cho cả phiên. Bốn canvas 1024×1792 với đủ vòng tròn, ký tự và tia sáng là
 // phần đắt nhất của việc mount một lá; trước đây mỗi lá trả giá đó một lần.
-let _mapMatSau: {
+let _backMapsCache: {
   color: THREE.Texture
   em: THREE.Texture
   me: THREE.Texture
   ro: THREE.Texture
 } | null = null
 
-function layMapMatSau() {
-  if (_mapMatSau) return _mapMatSau
+function getBackMaps() {
+  if (_backMapsCache) return _backMapsCache
 
   const color = canvas(),
     cx = color.getContext('2d')!
@@ -390,13 +390,13 @@ function layMapMatSau() {
   rx.fillRect(0, 0, TW, TH)
   drawMagicCircle(rx, '#333', false)
 
-  _mapMatSau = {
+  _backMapsCache = {
     color: tex(color, true),
     em: tex(em, true),
     me: tex(me, false),
     ro: tex(ro, false),
   }
-  return _mapMatSau
+  return _backMapsCache
 }
 
 /** Material mặt sau.
@@ -410,7 +410,7 @@ function layMapMatSau() {
  * `roughnessMap` — làm thế là kéo sập mặt sau của mọi lá còn lại.
  */
 export function makeBackMaterial() {
-  const m = layMapMatSau()
+  const m = getBackMaps()
   return new THREE.MeshPhysicalMaterial({
     map: m.color,
     emissive: 0xffffff,
@@ -426,7 +426,7 @@ export function makeBackMaterial() {
   })
 }
 
-/* ─── MẶT TRƯỚC: viền cuộn thiên văn (khung cố định mọi lá) ────────────── */
+// MẶT TRƯỚC: viền cuộn thiên văn (khung cố định mọi lá)
 
 function medallion(x: Ctx, cx: number, cy: number, r: number) {
   ring(x, cx, cy, r, 1.4)
@@ -578,7 +578,7 @@ function drawFrontDeco(x: Ctx, color: string | CanvasGradient) {
   x.restore()
 }
 
-/* ─── HOẠ TIẾT THIÊN THỂ (placeholder khi chưa có ảnh AI) ──────────────── */
+// HOẠ TIẾT THIÊN THỂ (placeholder khi chưa có ảnh AI)
 
 // phần thân phát sáng, KHÔNG kim loại (vẽ trên lớp màu + emissive)
 function drawMotifBody(x: Ctx, motif: PlaceholderMotif, mode: 'color' | 'emissive') {
@@ -892,7 +892,7 @@ function drawMotifLine(x: Ctx, motif: PlaceholderMotif) {
   }
 }
 
-/* ─── ẢNH AI TRUNG TÂM ─────────────────────────────────────────────────── */
+// ẢNH AI TRUNG TÂM
 
 // độ rộng dải feather quanh ô ảnh (px trên texture 1024×1792)
 const FEATHER = 150
@@ -996,7 +996,7 @@ function drawCentralImage(
   x.restore()
 }
 
-/* ─── LẮP RÁP MẶT TRƯỚC ────────────────────────────────────────────────── */
+// LẮP RÁP MẶT TRƯỚC
 
 function drawFrontText(x: Ctx, card: Card, color: string | CanvasGradient) {
   spaced(x, card.name.toUpperCase(), CX, 250, '500 58px Georgia, serif', 10, color)
@@ -1097,7 +1097,7 @@ export function makeFrontMaterial(card: Card, image?: HTMLImageElement | null) {
   })
 }
 
-/* ─── THUMBNAIL cho lưới chọn bài ──────────────────────────────────────── */
+// THUMBNAIL cho lưới chọn bài
 
 export function makeThumbnail(card: Card): HTMLCanvasElement {
   const w = 150,

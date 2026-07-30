@@ -2,34 +2,34 @@
 
 import { useState, type FormEvent } from 'react'
 import { useAuth } from '../lib/auth'
-import { LoiApi } from '../lib/http'
+import { ApiError } from '../lib/http'
 
 export function LoginPage() {
-  const { dangNhap } = useAuth()
+  const { login } = useAuth()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [loi, setLoi] = useState<string | null>(null)
-  const [dangGui, setDangGui] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
-  const guiDi = async (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (dangGui) return
-    setLoi(null)
-    setDangGui(true)
+    if (submitting) return
+    setError(null)
+    setSubmitting(true)
     try {
-      await dangNhap(username.trim(), password)
+      await login(username.trim(), password)
     } catch (err) {
-      setLoi(
-        err instanceof LoiApi ? err.message : 'Không kết nối được máy chủ.',
+      setError(
+        err instanceof ApiError ? err.message : 'Không kết nối được máy chủ.',
       )
     } finally {
-      setDangGui(false)
+      setSubmitting(false)
     }
   }
 
   return (
     <div className='auth-wrap'>
-      <form className='auth-card' onSubmit={guiDi}>
+      <form className='auth-card' onSubmit={handleSubmit}>
         <div className='auth-brand'>ASTRA</div>
         <p className='auth-sub'>Bộ bài đang chờ. Hãy cho vũ trụ biết bạn là ai.</p>
 
@@ -59,14 +59,14 @@ export function LoginPage() {
           required
         />
 
-        {loi && <div className='auth-loi'>{loi}</div>}
+        {error && <div className='auth-loi'>{error}</div>}
 
         <button
           className='auth-cta'
           type='submit'
-          disabled={dangGui || !username.trim() || !password}
+          disabled={submitting || !username.trim() || !password}
         >
-          {dangGui ? 'Đang mở cổng…' : 'Bước vào'}
+          {submitting ? 'Đang mở cổng…' : 'Bước vào'}
         </button>
 
         <p className='auth-ghi-chu'>

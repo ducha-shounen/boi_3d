@@ -4,41 +4,9 @@ import { Float } from '@react-three/drei'
 import * as THREE from 'three'
 import { makeFrontMaterial, makeBackMaterial, makeStarLayer } from '../lib/textures'
 import { loadCardImage } from '../lib/loadCardImage'
-import { heSoLerp } from '../lib/nhipDong'
+import { lerpFactor } from '../lib/easing'
+import { makeBodyGeometry, makeFaceGeometry, CARD_D } from '../lib/cardGeometry'
 import type { Card } from '../data/cards'
-
-const W = 2.5,
-  H = 4.375,
-  D = 0.023,
-  R = 0.16
-
-function roundedRect(w: number, h: number, r: number) {
-  const s = new THREE.Shape(),
-    x0 = -w / 2,
-    y0 = -h / 2
-  s.moveTo(x0 + r, y0)
-  s.lineTo(x0 + w - r, y0)
-  s.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + r)
-  s.lineTo(x0 + w, y0 + h - r)
-  s.quadraticCurveTo(x0 + w, y0 + h, x0 + w - r, y0 + h)
-  s.lineTo(x0 + r, y0 + h)
-  s.quadraticCurveTo(x0, y0 + h, x0, y0 + h - r)
-  s.lineTo(x0, y0 + r)
-  s.quadraticCurveTo(x0, y0, x0 + r, y0)
-  return s
-}
-
-function fixUV(geo: THREE.BufferGeometry) {
-  geo.computeBoundingBox()
-  const b = geo.boundingBox!,
-    w = b.max.x - b.min.x,
-    h = b.max.y - b.min.y
-  const uv = geo.attributes.uv,
-    pos = geo.attributes.position
-  for (let i = 0; i < uv.count; i++)
-    uv.setXY(i, (pos.getX(i) - b.min.x) / w, (pos.getY(i) - b.min.y) / h)
-  uv.needsUpdate = true
-}
 
 // giải phóng material mặt trước + toàn bộ texture của nó
 function disposeFront(mat: THREE.MeshPhysicalMaterial | null) {
@@ -53,20 +21,10 @@ function disposeFront(mat: THREE.MeshPhysicalMaterial | null) {
 export function TarotCard({ card, flipped }: { card: Card; flipped: boolean }) {
   const group = useRef<THREE.Group>(null!)
 
-  const { bodyGeo, artGeo } = useMemo(() => {
-    const bodyGeo = new THREE.ExtrudeGeometry(roundedRect(W, H, R), {
-      depth: D,
-      bevelEnabled: true,
-      bevelThickness: 0.007,
-      bevelSize: 0.007,
-      bevelSegments: 3,
-      curveSegments: 32,
-    })
-    bodyGeo.center()
-    const artGeo = new THREE.ShapeGeometry(roundedRect(W - 0.1, H - 0.1, R * 0.82))
-    fixUV(artGeo)
-    return { bodyGeo, artGeo }
-  }, [])
+  const { bodyGeo, artGeo } = useMemo(
+    () => ({ bodyGeo: makeBodyGeometry(), artGeo: makeFaceGeometry() }),
+    [],
+  )
 
   const back = useMemo(() => makeBackMaterial(), [])
   const stars = useMemo(() => makeStarLayer(), [])
@@ -134,7 +92,7 @@ export function TarotCard({ card, flipped }: { card: Card; flipped: boolean }) {
     // 0.12 mỗi khung hình là hằng số ngầm định 60fps — quy sang nhịp theo giây
     // để lúc máy khựng thì lá quay chậm lại chứ không quay vọt.
     group.current.rotation.y +=
-      (target - group.current.rotation.y) * heSoLerp(delta, 7.7)
+      (target - group.current.rotation.y) * lerpFactor(delta, 7.7)
 
     // Nhịp ~24fps giờ nằm trong chính lớp sao dùng chung, nên ba lá cùng gọi
     // trong một khung hình cũng chỉ vẽ lại một lần.
@@ -149,19 +107,19 @@ export function TarotCard({ card, flipped }: { card: Card; flipped: boolean }) {
           <mesh
             geometry={artGeo}
             material={front}
-            position={[0, 0, D / 2 + 0.008]}
+            position={[0, 0, CARD_D / 2 + 0.008]}
           />
         )}
         <mesh
           geometry={artGeo}
           material={back}
-          position={[0, 0, -(D / 2 + 0.008)]}
+          position={[0, 0, -(CARD_D / 2 + 0.008)]}
           rotation={[0, Math.PI, 0]}
         />
         <mesh
           geometry={artGeo}
           material={stars.material}
-          position={[0, 0, -(D / 2 + 0.0095)]}
+          position={[0, 0, -(CARD_D / 2 + 0.0095)]}
           rotation={[0, Math.PI, 0]}
         />
       </group>

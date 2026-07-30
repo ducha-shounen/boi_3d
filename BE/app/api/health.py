@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
 from app.settings import settings
-from app.tarot.deck import lay_deck
+from app.tarot.deck import get_deck
 
 router = APIRouter(tags=["meta"])
 
@@ -26,7 +26,7 @@ async def health(session: AsyncSession = Depends(get_session)) -> dict[str, Any]
     deck_hash: str | None = None
     deck_error: str | None = None
     try:
-        deck_hash = lay_deck().hash
+        deck_hash = get_deck().hash
     except Exception as exc:  # noqa: BLE001
         deck_error = str(exc)[:200]
 

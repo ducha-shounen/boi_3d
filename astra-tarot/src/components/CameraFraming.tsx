@@ -1,0 +1,79 @@
+// Lùi camera trên màn dọc để hai lá bên không bị cắt. Bắt buộc vì app phục vụ
+// chính là mobile, không phải tinh chỉnh cho đẹp.
+
+import { useEffect, useRef } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
+import type { PerspectiveCamera } from 'three'
+import { lerpFactor } from '../lib/easing'
+
+// Bề ngang (đơn vị world) cần thấy để 3 lá + lề không bị cắt.
+const REQUIRED_WIDTH = 6.2
+const Z_MIN = 7.2
+const Z_MAX = 15
+const Z_DEFAULT = 8.4
+// Mobile chỉ có một lá ở giữa nên cần ít bề ngang hơn hẳn.
+const SINGLE_CARD_WIDTH = 2.5
+const PAN_SPEED = 2.6
+
+export function CameraFraming({
+  isDealing,
+  singleCardMode = false,
+}: {
+  isDealing: boolean
+  /** Mobile: chỉ một lá ở giữa, hai lá kia nép sang bên làm nền. */
+  singleCardMode?: boolean
+}) {
+  const camera = useThree((s) => s.camera) as PerspectiveCamera
+  const size = useThree((s) => s.size)
+
+  const targetDistance = useRef<number | null>(null)
+  const hasSetInitial = useRef(false)
+
+  useEffect(() => {
+    const aspect = size.width / size.height
+
+    // Màn ngang vốn thừa bề ngang. Kéo camera lại gần ở đây chỉ làm ba lá phình
+    // to và tràn xuống che mất phần chữ.
+    if (aspect >= 1.3) {
+      targetDistance.current = Z_DEFAULT
+      return
+    }
+
+    // halfW = z · tan(fov/2) · aspect → giải ngược ra z để halfW ≥ requiredWidth/2.
+    const requiredWidth = singleCardMode ? SINGLE_CARD_WIDTH : REQUIRED_WIDTH
+    const fovRad = (camera.fov * Math.PI) / 180
+    const neededZ = requiredWidth / 2 / (Math.tan(fovRad / 2) * aspect)
+
+    targetDistance.current = isDealing
+      ? Math.min(Z_MAX, Math.max(Z_MIN, neededZ))
+      : Math.min(Z_MAX, Math.max(Z_MIN, neededZ * 0.72))
+  }, [camera, size.width, size.height, isDealing, singleCardMode])
+
+  useFrame((_, delta) => {
+    const d = targetDistance.current
+    if (d === null) return
+
+    if (!hasSetInitial.current) {
+      hasSetInitial.current = true
+      camera.position.set(0, 0, d)
+      return
+    }
+
+    const currentDistance = camera.position.length()
+    if (currentDistance < 0.001) {
+      camera.position.set(0, 0, d)
+      return
+    }
+
+    // Tới nơi thì BUÔNG HẲN camera ra, nếu không mỗi khung hình lại kéo nó về
+    // và người dùng không xoay nổi bằng OrbitControls.
+    if (Math.abs(d - currentDistance) < 0.004) return
+
+    // Co giãn theo VECTƠ chứ không gán thẳng z: giữ nguyên hướng nhìn người
+    // dùng đã xoay tới, chỉ đổi khoảng cách.
+    const next = currentDistance + (d - currentDistance) * lerpFactor(delta, PAN_SPEED)
+    camera.position.multiplyScalar(next / currentDistance)
+  })
+
+  return null
+}

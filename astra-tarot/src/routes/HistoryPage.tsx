@@ -3,41 +3,34 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Markdown } from '../components/Markdown'
+import { formatDateTime } from '../lib/format'
 import {
-  layChiTietLuot,
-  layLichSu,
-  xoaLuot,
-  type ChiTietLuot,
-  type LuotTomTat,
+  getReadingDetail,
+  getHistory,
+  deleteReading,
+  type ReadingDetail,
+  type ReadingSummary,
 } from '../lib/api'
 
-const NGAY = new Intl.DateTimeFormat('vi-VN', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'Asia/Ho_Chi_Minh',
-})
-
-const fmt = (iso: string) => NGAY.format(new Date(iso))
-
 export function HistoryPage() {
-  const [items, setItems] = useState<LuotTomTat[]>([])
+  const [items, setItems] = useState<ReadingSummary[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
-  const [dangTai, setDangTai] = useState(true)
+  const [isLoading, setLoading] = useState(true)
 
-  const tai = async (c?: string) => {
-    const d = await layLichSu(c)
+  const load = async (c?: string) => {
+    const d = await getHistory(c)
     setItems((s) => (c ? [...s, ...d.items] : d.items))
     setCursor(d.next_cursor)
-    setDangTai(false)
+    setLoading(false)
   }
 
   useEffect(() => {
-    void tai()
+    void load()
   }, [])
 
-  const xoa = async (id: string) => {
+  const handleDelete = async (id: string) => {
     if (!confirm('Xoá lượt này? Không khôi phục lại được.')) return
-    await xoaLuot(id)
+    await deleteReading(id)
     setItems((s) => s.filter((x) => x.id !== id))
   }
 
@@ -46,7 +39,7 @@ export function HistoryPage() {
       <div className='trang-trong'>
         <h1 className='trang-tieu-de'>Những lượt đã xem</h1>
 
-        {dangTai ? (
+        {isLoading ? (
           <div className='summary-waiting'>
             <span className='orbit' /> Đang lật giở sổ…
           </div>
@@ -58,8 +51,8 @@ export function HistoryPage() {
           <ul className='ls-danh-sach'>
             {items.map((r) => (
               <li key={r.id} className='ls-muc'>
-                <Link className='ls-lien-ket' to={`/lich-su/${r.id}`}>
-                  <div className='ls-ngay'>{fmt(r.created_at)}</div>
+                <Link className='ls-lien-ket' to={`/history/${r.id}`}>
+                  <div className='ls-ngay'>{formatDateTime(r.created_at)}</div>
                   <div className='ls-cau-hoi'>{r.question}</div>
                   <div className='ls-la'>
                     {r.cards.map((c) => (
@@ -72,7 +65,7 @@ export function HistoryPage() {
                     ))}
                   </div>
                 </Link>
-                <button className='ls-xoa' onClick={() => void xoa(r.id)}>
+                <button className='ls-xoa' onClick={() => void handleDelete(r.id)}>
                   Xoá
                 </button>
               </li>
@@ -81,7 +74,7 @@ export function HistoryPage() {
         )}
 
         {cursor && (
-          <button className='nut-vua' onClick={() => void tai(cursor)}>
+          <button className='nut-vua' onClick={() => void load(cursor)}>
             Xem thêm
           </button>
         )}
@@ -92,10 +85,10 @@ export function HistoryPage() {
 
 export function ReadingDetailPage() {
   const { id } = useParams<{ id: string }>()
-  const [r, setR] = useState<ChiTietLuot | null>(null)
+  const [r, setDetail] = useState<ReadingDetail | null>(null)
 
   useEffect(() => {
-    if (id) void layChiTietLuot(id).then(setR)
+    if (id) void getReadingDetail(id).then(setDetail)
   }, [id])
 
 
@@ -114,10 +107,10 @@ export function ReadingDetailPage() {
   return (
     <div className='trang'>
       <div className='trang-trong'>
-        <Link className='ls-quay-lai' to='/lich-su'>
+        <Link className='ls-quay-lai' to='/history'>
           ← Lịch sử
         </Link>
-        <div className='ls-ngay'>{fmt(r.created_at)}</div>
+        <div className='ls-ngay'>{formatDateTime(r.created_at)}</div>
         <h1 className='trang-tieu-de'>“{r.question}”</h1>
 
         <div className='reading-cards'>

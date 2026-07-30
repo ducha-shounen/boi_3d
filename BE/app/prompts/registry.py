@@ -22,11 +22,11 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from jinja2 import Environment, StrictUndefined
+from jinja2 import Environment, StrictUndefined, Template
 
-from app.tarot.deck import lay_deck
+from app.tarot.deck import get_deck
 
-THU_MUC = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parent
 
 # trim_blocks/lstrip_blocks cho markdown gọn; StrictUndefined để lỗi thiếu biến
 # nổ ngay lúc dev thay vì lặng lẽ render ra chuỗi rỗng.
@@ -40,77 +40,88 @@ _env = Environment(
 
 
 @dataclass(frozen=True)
-class BoPrompt:
+class PromptBundle:
     version: str
     # S1 — tiền tố tĩnh, giống hệt cho mọi user.
-    he_thong_tinh: str
+    system_static: str
     prompt_hash: str
-    tham_so: dict[str, dict[str, Any]]
+    params: dict[str, dict[str, Any]]
     deck_hash: str
 
 
-def _doc(version: str, ten: str) -> str:
-    return (THU_MUC / version / ten).read_text(encoding="utf-8")
+@lru_cache(maxsize=64)
+def _read(version: str, name: str) -> str:
+    return (BASE_DIR / version / name).read_text(encoding="utf-8")
 
 
-def _render(version: str, ten: str, **bien: Any) -> str:
-    return _env.from_string(_doc(version, ten)).render(**bien)
+@lru_cache(maxsize=64)
+def _template(version: str, name: str) -> Template:
+    """Template ĐÃ COMPILE, cache theo (version, tên file).
+
+    Không có cache thì mỗi tin nhắn và mỗi lượt bốc đều đọc lại file từ đĩa rồi
+    parse Jinja lại từ đầu — hai việc đó nằm thẳng trên đường nóng.
+    """
+    return _env.from_string(_read(version, name))
 
 
-def _du_lieu_deck() -> dict[str, Any]:
+def _render(version: str, name: str, **variables: Any) -> str:
+    return _template(version, name).render(**variables)
+
+
+def _deck_template_data() -> dict[str, Any]:
     """Chuẩn bị dữ liệu cho 02_deck_knowledge.md.j2 với THỨ TỰ CỐ ĐỊNH."""
-    deck = lay_deck()
+    deck = get_deck()
     majors = [c for c in deck.cards if c["arcana"] == "major"]
     # Giữ đúng thứ tự chất như trong deck.json (wands, cups, swords, pentacles).
-    thu_tu_chat = list(deck.suits.keys())
+    suit_order = list(deck.suits.keys())
     minors = {
         s: [c for c in deck.cards if c["arcana"] == "minor" and c["suit"] == s]
-        for s in thu_tu_chat
+        for s in suit_order
     }
     return {
         "majors": majors,
         "minors": minors,
-        "suits": {s: deck.suits[s] for s in thu_tu_chat},
+        "suits": {s: deck.suits[s] for s in suit_order},
     }
 
 
 @lru_cache(maxsize=4)
-def lay_bo_prompt(version: str) -> BoPrompt:
-    manifest = yaml.safe_load(_doc(version, "manifest.yaml"))
-    deck = lay_deck()
+def get_prompt_bundle(version: str) -> PromptBundle:
+    manifest = yaml.safe_load(_read(version, "manifest.yaml"))
+    deck = get_deck()
 
-    phan: list[str] = []
-    for ten in manifest["khoi_tinh"]:
-        if ten.endswith(".j2"):
-            phan.append(_render(version, ten, **_du_lieu_deck()))
+    parts: list[str] = []
+    for name in manifest["static_blocks"]:
+        if name.endswith(".j2"):
+            parts.append(_render(version, name, **_deck_template_data()))
         else:
-            phan.append(_doc(version, ten))
+            parts.append(_read(version, name))
 
-    he_thong_tinh = "\n\n---\n\n".join(p.strip() for p in phan)
+    system_static = "\n\n---\n\n".join(p.strip() for p in parts)
 
     # blake2b 16 byte → 32 ký tự hex, khớp cột prompt_hash VARCHAR(32).
     prompt_hash = hashlib.blake2b(
-        he_thong_tinh.encode("utf-8"), digest_size=16
+        system_static.encode("utf-8"), digest_size=16
     ).hexdigest()
 
-    return BoPrompt(
+    return PromptBundle(
         version=version,
-        he_thong_tinh=he_thong_tinh,
+        system_static=system_static,
         prompt_hash=prompt_hash,
-        tham_so=manifest["tham_so"],
+        params=manifest["params"],
         deck_hash=deck.hash,
     )
 
 
-def render_ngu_canh_user(version: str, **bien: Any) -> str:
+def render_user_context(version: str, **variables: Any) -> str:
     """S2 — hồ sơ + ký ức. Cố định trong suốt MỘT lượt (dựng từ snapshot)."""
-    return _render(version, "10_user_context.md.j2", **bien)
+    return _render(version, "10_user_context.md.j2", **variables)
 
 
-def render_nhiem_vu(version: str, ten_file: str, **bien: Any) -> str:
-    return _render(version, ten_file, **bien)
+def render_task_block(version: str, filename: str, **variables: Any) -> str:
+    return _render(version, filename, **variables)
 
 
-def doc_khoi_rao_chan(version: str, ten: str) -> str:
+def read_guardrail_block(version: str, name: str) -> str:
     """Khối rào chắn theo chủ đề — nối vào ĐUÔI để không phá prefix cache."""
-    return _doc(version, ten)
+    return _read(version, name)

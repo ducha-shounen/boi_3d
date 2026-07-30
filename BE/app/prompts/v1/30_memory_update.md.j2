@@ -1,16 +1,16 @@
 Bạn đang giúp một ứng dụng Tarot ghi nhớ người dùng qua nhiều lượt xem bài.
 
-{% if tom_tat_cu %}
+{% if previous_summary %}
 TÓM TẮT HIỆN CÓ:
-{{ tom_tat_cu }}
+{{ previous_summary }}
 {% else %}
 Chưa có tóm tắt nào — đây là lần đầu.
 {% endif %}
 
 CÁC LƯỢT CHƯA ĐƯỢC GỘP:
-{% for r in cac_luot %}
-- [{{ r.ngay }}] hỏi: "{{ r.cau_hoi }}" · bài: {{ r.ten_la }}
-  trích luận giải: {{ r.trich }}
+{% for r in turns %}
+- [{{ r.date }}] hỏi: "{{ r.question }}" · bài: {{ r.card_names }}
+  trích luận giải: {{ r.excerpt }}
 {% endfor %}
 
 NHIỆM VỤ: viết lại bản tóm tắt hợp nhất, bằng tiếng Việt, **tối đa 1000 ký tự**.
