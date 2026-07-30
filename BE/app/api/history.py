@@ -11,54 +11,55 @@ from sqlalchemy import select
 from app.core.deps import ActiveUser, DbSession
 from app.models.message import Message
 from app.models.reading import Reading
-from app.tarot.deck import lay_deck
+from app.services import reading_service as rs
+from app.tarot.deck import get_deck
 
-router = APIRouter(prefix="/tarot", tags=["lich-su"])
+router = APIRouter(prefix="/tarot", tags=["history"])
 
 
-class LaTomTat(BaseModel):
+class CardSummary(BaseModel):
     position: str
     card_id: str
     name: str
     orientation: str
 
 
-class LuotTomTat(BaseModel):
+class ReadingSummary(BaseModel):
     id: uuid.UUID
     created_at: datetime
     question: str
     intent: str | None
     status: str
-    cards: list[LaTomTat]
+    cards: list[CardSummary]
 
 
-class TrangLichSu(BaseModel):
-    items: list[LuotTomTat]
+class ReadingHistoryPage(BaseModel):
+    items: list[ReadingSummary]
     # Con trỏ trang kế — dùng created_at nên không lệch khi có bản ghi mới chèn vào.
     next_cursor: str | None
 
 
-def _tom_tat_la(cards: list[dict[str, Any]]) -> list[LaTomTat]:
-    deck = lay_deck()
+def _summarize_cards(cards: list[dict[str, Any]]) -> list[CardSummary]:
+    deck = get_deck()
     return [
-        LaTomTat(
+        CardSummary(
             position=c["position"],
             card_id=c["card_id"],
-            name=(deck.lay(c["card_id"]) or {}).get("name", c["card_id"]),
+            name=(deck.get(c["card_id"]) or {}).get("name", c["card_id"]),
             orientation=c["orientation"],
         )
         for c in cards
     ]
 
 
-@router.get("/readings", response_model=TrangLichSu)
-async def danh_sach(
+@router.get("/readings", response_model=ReadingHistoryPage)
+async def list_readings(
     user: ActiveUser,
     session: DbSession,
     limit: int = Query(default=20, ge=1, le=50),
     cursor: str | None = None,
     intent: str | None = None,
-) -> TrangLichSu:
+) -> ReadingHistoryPage:
     q = select(Reading).where(Reading.user_id == user.id)
     if intent:
         q = q.where(Reading.intent == intent)
@@ -74,26 +75,26 @@ async def danh_sach(
             await session.execute(q.order_by(Reading.created_at.desc()).limit(limit + 1))
         ).scalars().all()
     )
-    con_nua = len(rows) > limit
+    has_more = len(rows) > limit
     rows = rows[:limit]
 
-    return TrangLichSu(
+    return ReadingHistoryPage(
         items=[
-            LuotTomTat(
+            ReadingSummary(
                 id=r.id,
                 created_at=r.created_at,
                 question=r.question,
                 intent=r.intent,
                 status=r.status,
-                cards=_tom_tat_la(r.cards),
+                cards=_summarize_cards(r.cards),
             )
             for r in rows
         ],
-        next_cursor=rows[-1].created_at.isoformat() if con_nua and rows else None,
+        next_cursor=rows[-1].created_at.isoformat() if has_more and rows else None,
     )
 
 
-class LoiThoai(BaseModel):
+class HistoryMessageOut(BaseModel):
     id: uuid.UUID
     seq: int
     role: str
@@ -102,7 +103,7 @@ class LoiThoai(BaseModel):
     created_at: datetime
 
 
-class ChiTietLuot(LuotTomTat):
+class ReadingDetail(ReadingSummary):
     seed_hex: str
     algo_version: str
     shuffle_log: dict[str, Any]
@@ -110,18 +111,16 @@ class ChiTietLuot(LuotTomTat):
     model: str | None
     token_usage: dict[str, Any]
     flags: dict[str, Any]
-    messages: list[LoiThoai]
+    messages: list[HistoryMessageOut]
 
 
-@router.get("/readings/{reading_id}", response_model=ChiTietLuot)
-async def chi_tiet(
+@router.get("/readings/{reading_id}", response_model=ReadingDetail)
+async def get_reading_detail(
     reading_id: uuid.UUID, user: ActiveUser, session: DbSession
-) -> ChiTietLuot:
-    r = await session.get(Reading, reading_id)
-    if r is None or r.user_id != user.id:
-        raise HTTPException(status_code=404, detail="Không tìm thấy lượt xem bài.")
+) -> ReadingDetail:
+    r = await rs.get_owned_reading(session, reading_id, user)
 
-    tin = list(
+    messages = list(
         (
             await session.execute(
                 select(Message)
@@ -131,13 +130,13 @@ async def chi_tiet(
         ).scalars().all()
     )
 
-    return ChiTietLuot(
+    return ReadingDetail(
         id=r.id,
         created_at=r.created_at,
         question=r.question,
         intent=r.intent,
         status=r.status,
-        cards=_tom_tat_la(r.cards),
+        cards=_summarize_cards(r.cards),
         seed_hex=r.seed_hex,
         algo_version=r.algo_version,
         shuffle_log=r.shuffle_log,
@@ -146,7 +145,7 @@ async def chi_tiet(
         token_usage=r.token_usage,
         flags=r.flags,
         messages=[
-            LoiThoai(
+            HistoryMessageOut(
                 id=m.id,
                 seq=m.seq,
                 role=m.role,
@@ -156,16 +155,14 @@ async def chi_tiet(
                 content=m.display_text or m.content,
                 created_at=m.created_at,
             )
-            for m in tin
+            for m in messages
         ],
     )
 
 
 @router.delete("/readings/{reading_id}", status_code=204)
-async def xoa(reading_id: uuid.UUID, user: ActiveUser, session: DbSession) -> None:
-    r = await session.get(Reading, reading_id)
-    if r is None or r.user_id != user.id:
-        raise HTTPException(status_code=404, detail="Không tìm thấy lượt xem bài.")
+async def delete_reading(reading_id: uuid.UUID, user: ActiveUser, session: DbSession) -> None:
+    r = await rs.get_owned_reading(session, reading_id, user)
 
     # Xoá lời thoại trước vì có khoá ngoại trỏ tới reading.
     for m in (

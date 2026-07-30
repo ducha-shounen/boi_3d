@@ -1,44 +1,39 @@
-// Đọc luồng Server-Sent Events bằng fetch + ReadableStream.
-//
-// KHÔNG dùng `EventSource` của trình duyệt, vì nó chỉ gửi được GET và không
-// đặt được header `Authorization`. Phương án nhét token vào query string cũng
-// bị loại — token sẽ rò vào access log của mọi proxy trên đường đi.
-//
-// Tự viết parser thì được cả ba: POST được, gắn Bearer được, và huỷ giữa chừng
-// bằng AbortController được.
+// Đọc SSE bằng fetch + ReadableStream thay vì `EventSource`: EventSource chỉ
+// gửi được GET và không đặt được header Authorization, còn nhét token vào query
+// string thì rò vào access log của mọi proxy trên đường đi.
 
-import { API_BASE, layToken } from './http'
+import { API_BASE, getToken } from './http'
 
-export type SuKienSSE = { event: string; data: unknown }
+export type SSEEvent = { event: string; data: unknown }
 
-/** Tách một khung SSE thô thành {event, data}. Trả null nếu chỉ là comment/ping. */
-function docKhung(khung: string): SuKienSSE | null {
+/** Tách một frame SSE thô thành {event, data}. Trả null nếu chỉ là comment/ping. */
+function parseFrame(frame: string): SSEEvent | null {
   let event = 'message'
-  const dongData: string[] = []
+  const dataLines: string[] = []
 
-  for (const dong of khung.split('\n')) {
+  for (const line of frame.split('\n')) {
     // Dòng bắt đầu bằng ':' là comment — server dùng làm ping giữ kết nối.
-    if (dong.startsWith(':')) continue
-    const viTri = dong.indexOf(':')
-    const truong = viTri === -1 ? dong : dong.slice(0, viTri)
+    if (line.startsWith(':')) continue
+    const frameEnd = line.indexOf(':')
+    const truong = frameEnd === -1 ? line : line.slice(0, frameEnd)
     // Bỏ đúng MỘT dấu cách sau dấu hai chấm, theo đúng spec SSE.
-    let giaTri = viTri === -1 ? '' : dong.slice(viTri + 1)
+    let giaTri = frameEnd === -1 ? '' : line.slice(frameEnd + 1)
     if (giaTri.startsWith(' ')) giaTri = giaTri.slice(1)
 
     if (truong === 'event') event = giaTri
-    else if (truong === 'data') dongData.push(giaTri)
+    else if (truong === 'data') dataLines.push(giaTri)
   }
 
-  if (dongData.length === 0) return null
-  const tho = dongData.join('\n')
+  if (dataLines.length === 0) return null
+  const raw = dataLines.join('\n')
   try {
-    return { event, data: JSON.parse(tho) }
+    return { event, data: JSON.parse(raw) }
   } catch {
-    return { event, data: tho }
+    return { event, data: raw }
   }
 }
 
-export type TuyChonStream = {
+export type StreamOptions = {
   method?: 'GET' | 'POST'
   body?: unknown
   signal?: AbortSignal
@@ -46,16 +41,16 @@ export type TuyChonStream = {
 
 /** Mở một luồng SSE và sinh ra từng sự kiện. */
 export async function* streamSSE(
-  duongDan: string,
-  tuyChon: TuyChonStream = {},
-): AsyncGenerator<SuKienSSE> {
-  const { method = 'GET', body, signal } = tuyChon
+  path: string,
+  options: StreamOptions = {},
+): AsyncGenerator<SSEEvent> {
+  const { method = 'GET', body, signal } = options
   const headers = new Headers({ Accept: 'text/event-stream' })
-  const token = layToken()
+  const token = getToken()
   if (token) headers.set('Authorization', `Bearer ${token}`)
   if (body !== undefined) headers.set('Content-Type', 'application/json')
 
-  const res = await fetch(`${API_BASE}${duongDan}`, {
+  const res = await fetch(`${API_BASE}${path}`, {
     method,
     headers,
     credentials: 'include',
@@ -64,20 +59,20 @@ export async function* streamSSE(
   })
 
   if (!res.ok || !res.body) {
-    let thongDiep = `Không mở được luồng (${res.status}).`
+    let message = `Không mở được luồng (${res.status}).`
     try {
       const data = await res.json()
-      if (typeof data?.detail === 'string') thongDiep = data.detail
+      if (typeof data?.detail === 'string') message = data.detail
     } catch {
       // giữ thông điệp mặc định
     }
-    yield { event: 'error', data: { code: 'http', message: thongDiep } }
+    yield { event: 'error', data: { code: 'http', message: message } }
     return
   }
 
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
-  let dem = ''
+  let buffer = ''
 
   try {
     while (true) {
@@ -85,20 +80,20 @@ export async function* streamSSE(
       if (done) break
       // stream:true để ký tự UTF-8 nhiều byte bị cắt giữa hai chunk vẫn ghép
       // lại đúng — tiếng Việt có dấu rất dễ dính lỗi này.
-      dem += decoder.decode(value, { stream: true })
+      buffer += decoder.decode(value, { stream: true })
 
-      // Các khung ngăn cách nhau bằng một dòng trống.
-      let viTri: number
-      while ((viTri = dem.indexOf('\n\n')) !== -1) {
-        const khung = dem.slice(0, viTri)
-        dem = dem.slice(viTri + 2)
-        const sk = docKhung(khung)
-        if (sk) yield sk
+      // Các frame ngăn cách nhau bằng một dòng trống.
+      let frameEnd: number
+      while ((frameEnd = buffer.indexOf('\n\n')) !== -1) {
+        const frame = buffer.slice(0, frameEnd)
+        buffer = buffer.slice(frameEnd + 2)
+        const event = parseFrame(frame)
+        if (event) yield event
       }
     }
     // Khung cuối có thể không kết thúc bằng dòng trống.
-    const conLai = docKhung(dem)
-    if (conLai) yield conLai
+    const remaining = parseFrame(buffer)
+    if (remaining) yield remaining
   } finally {
     reader.cancel().catch(() => {})
   }

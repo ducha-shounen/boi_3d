@@ -5,7 +5,7 @@ import uuid
 from pydantic import BaseModel, Field
 
 
-class DangNhapIn(BaseModel):
+class LoginIn(BaseModel):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=256)
 
@@ -26,6 +26,6 @@ class TokenOut(BaseModel):
     user: UserOut
 
 
-class DoiMatKhauIn(BaseModel):
+class ChangePasswordIn(BaseModel):
     old_password: str = Field(min_length=1, max_length=256)
     new_password: str = Field(min_length=8, max_length=256)

@@ -9,43 +9,43 @@ chuẩn hoá, ổn định tuyệt đối.
 import hashlib
 
 
-class DongSoNghiLe:
+class RitualRandomStream:
     """Sinh byte tất định từ seed bằng SHAKE-256, lấy theo từng khối."""
 
-    KHOI = 1024  # số byte lấy mỗi lần gọi shake
+    BLOCK_SIZE = 1024  # số byte lấy mỗi lần gọi shake
 
     def __init__(self, seed: bytes) -> None:
         self._seed = seed
         self._counter = 0
-        self._dem = b""
-        self._vi_tri = 0
+        self._buffer = b""
+        self._position = 0
 
-    def _nap(self) -> None:
+    def _refill(self) -> None:
         # shake_256(seed || counter) — counter cố định 8 byte big-endian.
         h = hashlib.shake_256(self._seed + self._counter.to_bytes(8, "big"))
-        self._dem = h.digest(self.KHOI)
-        self._vi_tri = 0
+        self._buffer = h.digest(self.BLOCK_SIZE)
+        self._position = 0
         self._counter += 1
 
-    def lay_byte(self, n: int) -> bytes:
-        ra = bytearray()
-        while len(ra) < n:
-            if self._vi_tri >= len(self._dem):
-                self._nap()
-            can = n - len(ra)
-            phan = self._dem[self._vi_tri : self._vi_tri + can]
-            ra.extend(phan)
-            self._vi_tri += len(phan)
-        return bytes(ra)
+    def get_bytes(self, n: int) -> bytes:
+        result = bytearray()
+        while len(result) < n:
+            if self._position >= len(self._buffer):
+                self._refill()
+            remaining = n - len(result)
+            chunk = self._buffer[self._position : self._position + remaining]
+            result.extend(chunk)
+            self._position += len(chunk)
+        return bytes(result)
 
     def bit(self) -> int:
         """Một bit 0/1 — dùng làm 'tung đồng xu'."""
-        return self.lay_byte(1)[0] & 1
+        return self.get_bytes(1)[0] & 1
 
     def rand_below(self, n: int) -> int:
         """Số nguyên đều trong [0, n), dùng rejection sampling nên không lệch.
 
-        Cách làm ngây thơ `byte % n` sẽ khiến các giá trị nhỏ ra nhiều hơn
+        Cách làm ngây thơ `byte % n` sẽ khiến các giá trị nhỏ result nhiều hơn
         (modulo bias). Ở đây ta loại bỏ phần dư không chia hết.
         """
         if n <= 0:
@@ -53,9 +53,9 @@ class DongSoNghiLe:
         if n == 1:
             return 0
 
-        so_byte = max(1, ((n - 1).bit_length() + 7) // 8)
-        gioi_han = (256**so_byte // n) * n
+        byte_count = max(1, ((n - 1).bit_length() + 7) // 8)
+        limit = (256**byte_count // n) * n
         while True:
-            x = int.from_bytes(self.lay_byte(so_byte), "big")
-            if x < gioi_han:
+            x = int.from_bytes(self.get_bytes(byte_count), "big")
+            if x < limit:
                 return x % n

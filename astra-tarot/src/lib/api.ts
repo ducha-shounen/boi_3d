@@ -8,7 +8,7 @@
 import type { Card } from '../data/cards'
 import { CARD_BY_ID } from '../data/cards'
 import { apiJson } from './http'
-import { streamSSE, type SuKienSSE } from './sse'
+import { streamSSE, type SSEEvent } from './sse'
 import type { Entropy } from './entropy'
 
 export type Orientation = 'upright' | 'reversed'
@@ -45,18 +45,18 @@ export const ENTROPY_WINDOW_MS = 2_600
 // Bốc bài
 // ---------------------------------------------------------------------------
 
-export type LaBocRaw = {
+export type RawDrawnCard = {
   position: Position
   card_id: string
   orientation: Orientation
 }
 
-export type KetQuaBoc = {
+export type DrawResult = {
   reading_id: string
   created_at: string
   question: string
   intent: string | null
-  cards: LaBocRaw[]
+  cards: RawDrawnCard[]
   seed_hex: string
   algo_version: string
   shuffle_log: Record<string, unknown>
@@ -64,12 +64,12 @@ export type KetQuaBoc = {
   status: string
 }
 
-export async function bocBai(
+export async function drawCards(
   question: string,
   entropy: Entropy,
   signal?: AbortSignal,
-): Promise<KetQuaBoc> {
-  return apiJson<KetQuaBoc>('/tarot/draw', {
+): Promise<DrawResult> {
+  return apiJson<DrawResult>('/tarot/draw', {
     method: 'POST',
     body: JSON.stringify({ question, entropy }),
     // BẮT BUỘC có đường huỷ. Không có `signal` thì một backend bắt tay TCP
@@ -80,7 +80,7 @@ export async function bocBai(
 }
 
 /** Đổi kết quả từ BE sang kiểu `Draw` mà tầng 3D đang dùng. */
-export function sangDraws(cards: LaBocRaw[]): Draw[] {
+export function toDraws(cards: RawDrawnCard[]): Draw[] {
   return cards.map((c) => {
     const card = CARD_BY_ID.get(c.card_id)
     if (!card) {
@@ -88,13 +88,13 @@ export function sangDraws(cards: LaBocRaw[]): Draw[] {
       console.warn(`[astra] Không tìm thấy lá "${c.card_id}" trong bộ bài client.`)
     }
     return {
-      card: card ?? taoLaTam(c.card_id),
+      card: card ?? makePlaceholderCard(c.card_id),
       orientation: c.orientation,
     }
   })
 }
 
-function taoLaTam(id: string): Card {
+function makePlaceholderCard(id: string): Card {
   return {
     id,
     name: 'Lá lạ',
@@ -110,12 +110,12 @@ function taoLaTam(id: string): Card {
   }
 }
 
-export function nghiaNgan(d: Draw): string {
+export function shortMeaning(d: Draw): string {
   return d.orientation === 'upright' ? d.card.upright : d.card.reversed
 }
 
 /** Bản xem trước phía client — hiện ngay 3 lá trước khi AI kịp nói gì. */
-export function xemTruoc(question: string, draws: Draw[]): Reading {
+export function previewReading(question: string, draws: Draw[]): Reading {
   return {
     question,
     summary: '',
@@ -123,7 +123,7 @@ export function xemTruoc(question: string, draws: Draw[]): Reading {
       position: POSITIONS[i],
       card: d.card,
       orientation: d.orientation,
-      meaning: nghiaNgan(d),
+      meaning: shortMeaning(d),
     })),
   }
 }
@@ -132,7 +132,7 @@ export function xemTruoc(question: string, draws: Draw[]): Reading {
 // Ba luồng SSE
 // ---------------------------------------------------------------------------
 
-export type XuLyLuong = {
+export type StreamHandlers = {
   onMeta?: (m: { phase: string; model: string | null; replay: boolean }) => void
   onThinking?: (delta: string) => void
   onChunk: (delta: string) => void
@@ -142,29 +142,29 @@ export type XuLyLuong = {
 }
 
 async function chay(
-  gen: AsyncGenerator<SuKienSSE>,
-  xl: XuLyLuong,
+  generator: AsyncGenerator<SSEEvent>,
+  handlers: StreamHandlers,
 ): Promise<void> {
-  for await (const sk of gen) {
-    const d = sk.data as Record<string, never>
-    switch (sk.event) {
+  for await (const event of generator) {
+    const d = event.data as Record<string, never>
+    switch (event.event) {
       case 'meta':
-        xl.onMeta?.(d as never)
+        handlers.onMeta?.(d as never)
         break
       case 'thinking':
-        xl.onThinking?.(String((d as { delta?: string }).delta ?? ''))
+        handlers.onThinking?.(String((d as { delta?: string }).delta ?? ''))
         break
       case 'chunk':
-        xl.onChunk(String((d as { delta?: string }).delta ?? ''))
+        handlers.onChunk(String((d as { delta?: string }).delta ?? ''))
         break
       case 'caveat':
-        xl.onCaveat?.(String((d as { text?: string }).text ?? ''))
+        handlers.onCaveat?.(String((d as { text?: string }).text ?? ''))
         break
       case 'done':
-        xl.onDone?.(d as never)
+        handlers.onDone?.(d as never)
         break
       case 'error':
-        xl.onError?.(
+        handlers.onError?.(
           String((d as { message?: string }).message ?? 'Vũ trụ đang bận, thử lại nhé.'),
         )
         break
@@ -172,32 +172,32 @@ async function chay(
   }
 }
 
-export function streamKhaiMo(
+export function streamOpening(
   readingId: string,
-  xl: XuLyLuong,
+  handlers: StreamHandlers,
   signal?: AbortSignal,
 ): Promise<void> {
   return chay(
-    streamSSE(`/tarot/readings/${readingId}/stream/khai-mo`, { signal }),
-    xl,
+    streamSSE(`/tarot/readings/${readingId}/stream/opening`, { signal }),
+    handlers,
   )
 }
 
-export function streamLuanGiai(
+export function streamInterpretation(
   readingId: string,
-  xl: XuLyLuong,
+  handlers: StreamHandlers,
   signal?: AbortSignal,
 ): Promise<void> {
   return chay(
-    streamSSE(`/tarot/readings/${readingId}/stream/luan-giai`, { signal }),
-    xl,
+    streamSSE(`/tarot/readings/${readingId}/stream/interpretation`, { signal }),
+    handlers,
   )
 }
 
-export function streamHoiTiep(
+export function streamFollowUp(
   readingId: string,
   noiDung: string,
-  xl: XuLyLuong,
+  handlers: StreamHandlers,
   signal?: AbortSignal,
 ): Promise<void> {
   return chay(
@@ -206,7 +206,7 @@ export function streamHoiTiep(
       body: { content: noiDung },
       signal,
     }),
-    xl,
+    handlers,
   )
 }
 
@@ -214,25 +214,25 @@ export function streamHoiTiep(
 // Kiểm chứng lượt bốc
 // ---------------------------------------------------------------------------
 
-export type KetQuaKiemChung = {
+export type VerifyResult = {
   reading_id: string
   seed_hex: string
   algo_version: string
-  stored: LaBocRaw[]
-  recomputed: LaBocRaw[]
+  stored: RawDrawnCard[]
+  recomputed: RawDrawnCard[]
   match: boolean
   seed_match: boolean
 }
 
-export function kiemChung(readingId: string): Promise<KetQuaKiemChung> {
-  return apiJson<KetQuaKiemChung>(`/tarot/readings/${readingId}/verify`)
+export function verifyDraw(readingId: string): Promise<VerifyResult> {
+  return apiJson<VerifyResult>(`/tarot/readings/${readingId}/verify`)
 }
 
 // ---------------------------------------------------------------------------
 // Hồ sơ & ký ức
 // ---------------------------------------------------------------------------
 
-export type HoSo = {
+export type Profile = {
   display_name: string | null
   birth_date: string | null
   birth_time: string | null
@@ -243,59 +243,59 @@ export type HoSo = {
   occupation: string | null
   focus_areas: string[]
   avoid_topics: string[]
-  tone_pref: 'am-ap' | 'thang-than' | 'huyen-bi'
-  depth_pref: 'ngan' | 'vua' | 'sau'
-  belief_stance: 'tham-khao' | 'tin' | 'hoai-nghi'
+  tone_pref: 'warm' | 'direct' | 'mystical'
+  depth_pref: 'short' | 'medium' | 'deep'
+  belief_stance: 'reflective' | 'believer' | 'skeptic'
   notes: string | null
 }
 
-export type TuyChonHoSo = {
-  pronoun_pairs: { key: string; nhan: string }[]
+export type ProfileOptions = {
+  pronoun_pairs: { key: string; label: string }[]
   focus_areas: string[]
 }
 
-export type KyUc = {
+export type Memory = {
   readings_count: number
   rolling_summary: string | null
   recurring_themes: Record<string, number>
   open_threads: string[]
-  la_hay_ra: {
+  top_cards: {
     card_id: string
     name: string
-    n: number
+    count: number
     upright: number
     reversed: number
   }[]
 }
 
-export const layTuyChonHoSo = () => apiJson<TuyChonHoSo>('/me/profile/options')
-export const layHoSo = () => apiJson<HoSo>('/me/profile')
-export const luuHoSo = (h: HoSo) =>
-  apiJson<HoSo>('/me/profile', { method: 'PUT', body: JSON.stringify(h) })
-export const layKyUc = () => apiJson<KyUc>('/me/memory')
-export const xoaKyUc = () => apiJson<void>('/me/memory', { method: 'DELETE' })
+export const getProfileOptions = () => apiJson<ProfileOptions>('/me/profile/options')
+export const getProfile = () => apiJson<Profile>('/me/profile')
+export const saveProfile = (h: Profile) =>
+  apiJson<Profile>('/me/profile', { method: 'PUT', body: JSON.stringify(h) })
+export const getMemory = () => apiJson<Memory>('/me/memory')
+export const clearMemory = () => apiJson<void>('/me/memory', { method: 'DELETE' })
 
 // ---------------------------------------------------------------------------
 // Lịch sử
 // ---------------------------------------------------------------------------
 
-export type LaTomTat = {
+export type CardSummary = {
   position: string
   card_id: string
   name: string
   orientation: Orientation
 }
 
-export type LuotTomTat = {
+export type ReadingSummary = {
   id: string
   created_at: string
   question: string
   intent: string | null
   status: string
-  cards: LaTomTat[]
+  cards: CardSummary[]
 }
 
-export type LoiThoai = {
+export type ChatMessage = {
   id: string
   seq: number
   role: string
@@ -304,7 +304,7 @@ export type LoiThoai = {
   created_at: string
 }
 
-export type ChiTietLuot = LuotTomTat & {
+export type ReadingDetail = ReadingSummary & {
   seed_hex: string
   algo_version: string
   shuffle_log: Record<string, unknown>
@@ -312,20 +312,20 @@ export type ChiTietLuot = LuotTomTat & {
   model: string | null
   token_usage: Record<string, number>
   flags: Record<string, unknown>
-  messages: LoiThoai[]
+  messages: ChatMessage[]
 }
 
-export const layLichSu = (cursor?: string, intent?: string) => {
+export const getHistory = (cursor?: string, intent?: string) => {
   const q = new URLSearchParams({ limit: '20' })
   if (cursor) q.set('cursor', cursor)
   if (intent) q.set('intent', intent)
-  return apiJson<{ items: LuotTomTat[]; next_cursor: string | null }>(
+  return apiJson<{ items: ReadingSummary[]; next_cursor: string | null }>(
     `/tarot/readings?${q}`,
   )
 }
-export const layChiTietLuot = (id: string) =>
-  apiJson<ChiTietLuot>(`/tarot/readings/${id}`)
-export const xoaLuot = (id: string) =>
+export const getReadingDetail = (id: string) =>
+  apiJson<ReadingDetail>(`/tarot/readings/${id}`)
+export const deleteReading = (id: string) =>
   apiJson<void>(`/tarot/readings/${id}`, { method: 'DELETE' })
 
 // ---------------------------------------------------------------------------
@@ -345,27 +345,27 @@ export type UserAdmin = {
   readings_count: number
   /** null = đang theo mặc định hệ thống */
   daily_limit: number | null
-  gioi_han_hieu_luc: number
-  da_dung_hom_nay: number
+  effective_daily_limit: number
+  used_today: number
 }
 
-export type ThongKe = {
-  tong_luot: number
-  tong_user: number
+export type Stats = {
+  total_readings: number
+  total_users: number
   token: {
     cache_hit: number
     cache_miss: number
     output: number
-    ti_le_cache_hit: number
+    cache_hit_rate: number
   }
-  chi_phi_usd_uoc_tinh: number
-  chi_phi_moi_luot_usd: number
-  theo_chu_de: Record<string, number>
-  top_la: { name: string; n: number }[]
+  estimated_cost_usd: number
+  cost_per_reading_usd: number
+  by_intent: Record<string, number>
+  top_cards: { name: string; count: number }[]
 }
 
-export const layDanhSachUser = () => apiJson<UserAdmin[]>('/admin/users')
-export const taoUser = (b: {
+export const listUsers = () => apiJson<UserAdmin[]>('/admin/users')
+export const createUser = (b: {
   username: string
   display_name?: string
   role?: string
@@ -374,35 +374,35 @@ export const taoUser = (b: {
     method: 'POST',
     body: JSON.stringify(b),
   })
-export const suaUser = (id: string, b: Record<string, unknown>) =>
+export const updateUser = (id: string, b: Record<string, unknown>) =>
   apiJson<UserAdmin>(`/admin/users/${id}`, {
     method: 'PATCH',
     body: JSON.stringify(b),
   })
-export const resetMatKhau = (id: string) =>
+export const resetPassword = (id: string) =>
   apiJson<{ user: UserAdmin; password: string }>(
     `/admin/users/${id}/reset-password`,
     { method: 'POST' },
   )
-export const layThongKe = () => apiJson<ThongKe>('/admin/stats')
+export const getStats = () => apiJson<Stats>('/admin/stats')
 
 // ---------------------------------------------------------------------------
 // Hạn mức bốc bài mỗi ngày
 // ---------------------------------------------------------------------------
 
-export type HanMuc = {
-  da_dung: number
-  gioi_han: number
-  con_lai: number
-  het_han_muc: boolean
-  reset_luc: string
-  giay_toi_khi_reset: number
+export type Quota = {
+  used: number
+  limit: number
+  remaining: number
+  exhausted: boolean
+  reset_at: string
+  seconds_until_reset: number
 }
 
-export const layHanMuc = () => apiJson<HanMuc>('/me/quota')
+export const getQuota = () => apiJson<Quota>('/me/quota')
 
 /** Đổi số giây còn lại thành lời nhắn tiếng Việt gọn. */
-export function moTaThoiGianReset(giay: number): string {
+export function describeResetTime(giay: number): string {
   if (giay < 3600) return `${Math.max(1, Math.round(giay / 60))} phút nữa`
   if (giay < 6 * 3600) return `${Math.round(giay / 3600)} giờ nữa`
   return 'nửa đêm nay'

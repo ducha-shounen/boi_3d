@@ -16,19 +16,19 @@ Toàn bộ là hàm thuần: cùng seed_hex + cùng deck.json ⇒ cùng kết qu
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from app.tarot.deck import lay_deck
-from app.tarot.rng import DongSoNghiLe
+from app.tarot.deck import get_deck
+from app.tarot.rng import RitualRandomStream
 
-ALGO_HIEN_TAI = "shuffle-v1"
+CURRENT_ALGO_VERSION = "shuffle-v1"
 
 # Ba vị trí trải bài, khớp với POSITIONS ở frontend.
-VI_TRI: tuple[str, str, str] = ("Quá khứ", "Hiện tại", "Tương lai")
+POSITIONS: tuple[str, str, str] = ("Quá khứ", "Hiện tại", "Tương lai")
 
 Orientation = Literal["upright", "reversed"]
 
 
 @dataclass(frozen=True)
-class LaBoc:
+class DrawnCard:
     position: str
     card_id: str
     orientation: Orientation
@@ -41,7 +41,7 @@ class LaBoc:
         }
 
 
-def _binomial_nua(rng: DongSoNghiLe, n: int) -> int:
+def _binomial_half(rng: RitualRandomStream, n: int) -> int:
     """k ~ Binomial(n, 1/2) — đếm n lần tung đồng xu.
 
     Đây chính là phân phối điểm cắt tay khi người ta bổ đôi bộ bài: hay rơi
@@ -54,7 +54,7 @@ def _binomial_nua(rng: DongSoNghiLe, n: int) -> int:
 
 
 def _riffle(
-    rng: DongSoNghiLe, deck: list[str], lat: list[bool]
+    rng: RitualRandomStream, deck: list[str], flipped: list[bool]
 ) -> tuple[list[str], list[bool], int]:
     """Một nhịp riffle theo mô hình Gilbert-Shannon-Reeds.
 
@@ -63,103 +63,103 @@ def _riffle(
     a/(a+b). Đây là mô hình chuẩn của xáo bài kiểu Mỹ.
     """
     n = len(deck)
-    k = _binomial_nua(rng, n)
+    k = _binomial_half(rng, n)
 
-    trai, trai_lat = deck[:k], lat[:k]
-    phai, phai_lat = deck[k:], lat[k:]
+    left, trai_lat = deck[:k], flipped[:k]
+    right, phai_lat = deck[k:], flipped[k:]
 
-    ra: list[str] = []
+    result: list[str] = []
     ra_lat: list[bool] = []
     i = j = 0
-    while i < len(trai) or j < len(phai):
-        a = len(trai) - i
-        b = len(phai) - j
+    while i < len(left) or j < len(right):
+        a = len(left) - i
+        b = len(right) - j
         if b == 0 or (a > 0 and rng.rand_below(a + b) < a):
-            ra.append(trai[i])
+            result.append(left[i])
             ra_lat.append(trai_lat[i])
             i += 1
         else:
-            ra.append(phai[j])
+            result.append(right[j])
             ra_lat.append(phai_lat[j])
             j += 1
-    return ra, ra_lat, k
+    return result, ra_lat, k
 
 
-def _cat_bai(rng: DongSoNghiLe, deck: list[str], lat: list[bool]) -> tuple[list[str], list[bool], int]:
+def _cut_deck(rng: RitualRandomStream, deck: list[str], flipped: list[bool]) -> tuple[list[str], list[bool], int]:
     """Cắt bài: nhấc một xấp trên cùng đặt xuống dưới."""
     n = len(deck)
     k = 1 + rng.rand_below(n - 1)
-    return deck[k:] + deck[:k], lat[k:] + lat[:k], k
+    return deck[k:] + deck[:k], flipped[k:] + flipped[:k], k
 
 
-def _lat_nua_phai(
-    deck: list[str], lat: list[bool], k: int
+def _flip_right_half(
+    deck: list[str], flipped: list[bool], k: int
 ) -> tuple[list[str], list[bool]]:
     """Xoay ngược nửa bên phải 180 độ, đúng như khi cầm nửa bộ bài quay tay.
 
     Đảo THỨ TỰ của nửa đó và đảo cờ chiều của từng lá trong nửa đó.
     """
-    trai, trai_lat = deck[:k], lat[:k]
-    phai, phai_lat = deck[k:], lat[k:]
-    phai_nguoc = list(reversed(phai))
+    left, trai_lat = deck[:k], flipped[:k]
+    right, phai_lat = deck[k:], flipped[k:]
+    phai_nguoc = list(reversed(right))
     phai_lat_nguoc = [not x for x in reversed(phai_lat)]
-    return trai + phai_nguoc, trai_lat + phai_lat_nguoc
+    return left + phai_nguoc, trai_lat + phai_lat_nguoc
 
 
-def boc_tu_hat(
-    seed_hex: str, algo_version: str = ALGO_HIEN_TAI
-) -> tuple[list[LaBoc], dict[str, Any]]:
-    """Bốc 3 lá từ hạt giống. Hàm THUẦN — cùng đầu vào luôn cho cùng đầu ra.
+def draw_from_seed(
+    seed_hex: str, algo_version: str = CURRENT_ALGO_VERSION
+) -> tuple[list[DrawnCard], dict[str, Any]]:
+    """Bốc 3 lá từ hạt giống. Hàm THUẦN — cùng đầu vào luôn cho cùng đầu result.
 
     Trả về (3 lá, nhật ký xáo bài để kể chuyện nghi lễ).
     """
-    if algo_version != ALGO_HIEN_TAI:
+    if algo_version != CURRENT_ALGO_VERSION:
         raise ValueError(f"Không hỗ trợ thuật toán “{algo_version}”.")
 
-    rng = DongSoNghiLe(bytes.fromhex(seed_hex))
+    rng = RitualRandomStream(bytes.fromhex(seed_hex))
 
     # Bộ bài mới bóc hộp: 22 Ẩn Chính rồi tới wands/cups/swords/pentacles.
-    deck = [c["id"] for c in lay_deck().cards]
-    lat = [False] * len(deck)
+    deck = [c["id"] for c in get_deck().cards]
+    flipped = [False] * len(deck)
 
     # Bayer-Diaconis: 7 nhịp riffle đủ làm ngẫu nhiên bộ 52 lá; 78 lá cần ~8.
-    so_nhip = 7 + rng.rand_below(3)
-    diem_cat: list[int] = []
-    so_lan_lat = 0
+    riffle_count = 7 + rng.rand_below(3)
+    cut_points: list[int] = []
+    flip_count = 0
 
-    for _ in range(so_nhip):
+    for _ in range(riffle_count):
         # Trước mỗi nhịp, có thể xoay ngược nửa bộ — đây là nguồn duy nhất sinh
         # ra lá ngược, và là lý do chiều lá có tương quan tự nhiên.
         if rng.bit():
-            k = _binomial_nua(rng, len(deck))
-            deck, lat = _lat_nua_phai(deck, lat, k)
-            so_lan_lat += 1
+            k = _binomial_half(rng, len(deck))
+            deck, flipped = _flip_right_half(deck, flipped, k)
+            flip_count += 1
 
-        deck, lat, k = _riffle(rng, deck, lat)
-        diem_cat.append(k)
+        deck, flipped, k = _riffle(rng, deck, flipped)
+        cut_points.append(k)
 
     # Cắt bài, thêm một nhịp riffle rồi cắt lần cuối — như lúc chuẩn bị trải.
-    deck, lat, kc = _cat_bai(rng, deck, lat)
-    diem_cat.append(kc)
-    deck, lat, k = _riffle(rng, deck, lat)
-    diem_cat.append(k)
-    deck, lat, kc2 = _cat_bai(rng, deck, lat)
-    diem_cat.append(kc2)
+    deck, flipped, cut_k = _cut_deck(rng, deck, flipped)
+    cut_points.append(cut_k)
+    deck, flipped, k = _riffle(rng, deck, flipped)
+    cut_points.append(k)
+    deck, flipped, cut_k2 = _cut_deck(rng, deck, flipped)
+    cut_points.append(cut_k2)
 
-    la = [
-        LaBoc(
-            position=VI_TRI[i],
+    cards = [
+        DrawnCard(
+            position=POSITIONS[i],
             card_id=deck[i],
-            orientation="reversed" if lat[i] else "upright",
+            orientation="reversed" if flipped[i] else "upright",
         )
         for i in range(3)
     ]
 
-    nhat_ky = {
-        "so_nhip_riffle": so_nhip,
-        "so_lan_lat_nua_bo": so_lan_lat,
-        "diem_cat": diem_cat,
-        "diem_cat_cuoi": kc2,
-        "tong_so_la": len(deck),
+    shuffle_log = {
+        "riffle_count": riffle_count,
+        "half_flip_count": flip_count,
+        "cut_points": cut_points,
+        "final_cut_point": cut_k2,
+        "total_cards": len(deck),
     }
-    return la, nhat_ky
+    return cards, shuffle_log

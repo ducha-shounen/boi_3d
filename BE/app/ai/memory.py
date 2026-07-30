@@ -2,7 +2,7 @@
 
 Nguyên tắc chi phí: gần như mọi thứ ở đây tính bằng Python thuần, miễn phí.
 Chỉ `rolling_summary` cần một lời gọi LLM rẻ, và nó KHÔNG chạy sau mỗi lượt —
-xem `can_tom_tat_lai()`.
+xem `should_resummarize()`.
 
 Nguyên tắc cache: ảnh chụp được lấy MỘT LẦN lúc tạo lượt và lưu vào
 `readings.context_snapshot`. Mọi lời gọi trong lượt đều render từ ảnh chụp đó,
@@ -25,40 +25,39 @@ from app.models.user import User
 log = logging.getLogger("astra.memory")
 
 # Trần cứng để khối S2 không phình ra nuốt mất ngân sách token.
-DAI_TOM_TAT_TOI_DA = 1200
-SO_LA_HAY_RA = 5
-SO_CHUYEN_DANG_DO = 3
+MAX_SUMMARY_LENGTH = 1200
+MAX_FREQUENT_CARDS = 5
+MAX_OPEN_THREADS = 3
 
-# Ngưỡng kích hoạt tóm tắt lại.
-SO_LUOT_MOI_TRUOC_KHI_TOM_TAT = 3
-HAN_TOM_TAT = timedelta(days=7)
+RESUMMARIZE_AFTER_READINGS = 3
+SUMMARY_STALE_AFTER = timedelta(days=7)
 
-_NHAN_CHU_DE = {
-    "tinh-cam": "tình cảm",
-    "su-nghiep": "sự nghiệp / học hành",
-    "tai-chinh": "tiền bạc",
-    "suc-khoe": "sức khoẻ",
-    "gia-dinh": "gia đình",
-    "quyet-dinh": "quyết định khó",
-    "nguoi-khac": "về người khác",
-    "ban-than": "bản thân",
-    "mo-ho": "chưa rõ chủ đề",
+_THEME_LABELS = {
+    "relationship": "tình cảm",
+    "career": "sự nghiệp / học hành",
+    "finance": "tiền bạc",
+    "health": "sức khoẻ",
+    "family": "gia đình",
+    "decision": "quyết định khó",
+    "third-party": "về người khác",
+    "self": "bản thân",
+    "unclear": "chưa rõ chủ đề",
 }
 
-_NHAN_GIONG = {
-    "am-ap": "ấm áp, nhiều đồng cảm",
-    "thang-than": "thẳng thắn, ít vòng vo",
-    "huyen-bi": "đậm chất nghi lễ, nhiều hình ảnh",
+_TONE_LABELS = {
+    "warm": "ấm áp, nhiều đồng cảm",
+    "direct": "thẳng thắn, ít vòng vo",
+    "mystical": "đậm chất nghi lễ, nhiều hình ảnh",
 }
-_NHAN_DO_SAU = {"ngan": "ngắn gọn", "vua": "vừa phải", "sau": "đào sâu"}
-_NHAN_LAP_TRUONG = {
-    "tham-khao": "xem như một cách phản tư",
-    "tin": "tin vào tarot",
-    "hoai-nghi": "khá hoài nghi — hãy đóng khung rõ đây là công cụ phản tư",
+_DEPTH_LABELS = {"short": "ngắn gọn", "medium": "vừa phải", "deep": "đào sâu"}
+_BELIEF_STANCE_LABELS = {
+    "reflective": "xem như một cách phản tư",
+    "believer": "tin vào tarot",
+    "skeptic": "khá hoài nghi — hãy đóng khung rõ đây là công cụ phản tư",
 }
 
 
-async def lay_hoac_tao_memory(session: AsyncSession, user_id) -> UserMemory:
+async def get_or_create_memory(session: AsyncSession, user_id) -> UserMemory:
     m = await session.get(UserMemory, user_id)
     if m is None:
         m = UserMemory(user_id=user_id)
@@ -67,121 +66,121 @@ async def lay_hoac_tao_memory(session: AsyncSession, user_id) -> UserMemory:
     return m
 
 
-def _dong_ho_so(p: Profile | None, user: User) -> tuple[list[str], dict[str, str] | None]:
+def _build_profile_lines(p: Profile | None, user: User) -> tuple[list[str], dict[str, str] | None]:
     """Dựng các dòng mô tả hồ sơ, THỨ TỰ CỐ ĐỊNH (quan trọng cho prefix cache)."""
     if p is None:
         return [], None
 
-    dong: list[str] = []
-    ten = p.display_name or user.display_name
-    if ten:
-        dong.append(f"Tên gọi: {ten}")
+    lines: list[str] = []
+    name = p.display_name or user.display_name
+    if name:
+        lines.append(f"Tên gọi: {name}")
     if p.birth_date:
-        tuoi = (datetime.now(UTC).date() - p.birth_date).days // 365
-        dong.append(f"Sinh ngày {p.birth_date.isoformat()} (khoảng {tuoi} tuổi)")
+        age = (datetime.now(UTC).date() - p.birth_date).days // 365
+        lines.append(f"Sinh ngày {p.birth_date.isoformat()} (khoảng {age} tuổi)")
     if p.birth_time:
-        dong.append(f"Giờ sinh: {p.birth_time}")
+        lines.append(f"Giờ sinh: {p.birth_time}")
     if p.birth_place:
-        dong.append(f"Nơi sinh: {p.birth_place}")
+        lines.append(f"Nơi sinh: {p.birth_place}")
     if p.gender:
-        dong.append(f"Giới tính: {p.gender}")
+        lines.append(f"Giới tính: {p.gender}")
     if p.relationship_status:
-        dong.append(f"Tình trạng mối quan hệ: {p.relationship_status}")
+        lines.append(f"Tình trạng mối quan hệ: {p.relationship_status}")
     if p.occupation:
-        dong.append(f"Công việc: {p.occupation}")
+        lines.append(f"Công việc: {p.occupation}")
     if p.focus_areas:
-        ten_cd = [_NHAN_CHU_DE.get(x, x) for x in p.focus_areas]
-        dong.append(f"Quan tâm nhiều tới: {', '.join(ten_cd)}")
-    if p.tone_pref in _NHAN_GIONG:
-        dong.append(f"Muốn giọng đọc: {_NHAN_GIONG[p.tone_pref]}")
-    if p.depth_pref in _NHAN_DO_SAU:
-        dong.append(f"Độ dài mong muốn: {_NHAN_DO_SAU[p.depth_pref]}")
-    if p.belief_stance in _NHAN_LAP_TRUONG:
-        dong.append(f"Lập trường: {_NHAN_LAP_TRUONG[p.belief_stance]}")
+        theme_labels = [_THEME_LABELS.get(x, x) for x in p.focus_areas]
+        lines.append(f"Quan tâm nhiều tới: {', '.join(theme_labels)}")
+    if p.tone_pref in _TONE_LABELS:
+        lines.append(f"Muốn giọng đọc: {_TONE_LABELS[p.tone_pref]}")
+    if p.depth_pref in _DEPTH_LABELS:
+        lines.append(f"Độ dài mong muốn: {_DEPTH_LABELS[p.depth_pref]}")
+    if p.belief_stance in _BELIEF_STANCE_LABELS:
+        lines.append(f"Lập trường: {_BELIEF_STANCE_LABELS[p.belief_stance]}")
     if p.notes:
-        dong.append(f"Người này muốn bạn biết: {p.notes[:500]}")
+        lines.append(f"Người này muốn bạn biết: {p.notes[:500]}")
 
-    xung_ho = None
+    pronoun_form = None
     if p.pronoun_pair:
-        for khoa, nguoi_hoi, nguoi_doc in PRONOUN_PAIRS:
-            if khoa == p.pronoun_pair:
-                xung_ho = {"nguoi_hoi": nguoi_hoi, "nguoi_doc": nguoi_doc}
+        for key, asker, reader in PRONOUN_PAIRS:
+            if key == p.pronoun_pair:
+                pronoun_form = {"asker": asker, "reader": reader}
                 break
 
-    return dong, xung_ho
+    return lines, pronoun_form
 
 
-async def dung_snapshot(
+async def build_snapshot(
     session: AsyncSession, user: User
 ) -> dict[str, Any]:
     """Chụp hồ sơ + ký ức thành dữ liệu render khối S2."""
     p = await session.get(Profile, user.id)
     m = await session.get(UserMemory, user.id)
 
-    ho_so, xung_ho = _dong_ho_so(p, user)
+    profile_lines, pronoun_form = _build_profile_lines(p, user)
 
-    tom_tat = None
-    chu_de_lap = None
-    la_hay_ra = None
-    chuyen_dang_do: list[str] = []
+    summary = None
+    recurring_theme_label = None
+    frequent_cards_label = None
+    open_threads: list[str] = []
 
     if m is not None:
         if m.rolling_summary:
-            tom_tat = m.rolling_summary[:DAI_TOM_TAT_TOI_DA]
+            summary = m.rolling_summary[:MAX_SUMMARY_LENGTH]
 
         if m.recurring_themes:
-            xep = sorted(
+            ranked = sorted(
                 m.recurring_themes.items(), key=lambda kv: -int(kv[1] or 0)
             )[:3]
-            if xep:
-                chu_de_lap = ", ".join(
-                    f"{_NHAN_CHU_DE.get(k, k)} ({v} lần)" for k, v in xep
+            if ranked:
+                recurring_theme_label = ", ".join(
+                    f"{_THEME_LABELS.get(k, k)} ({v} lần)" for k, v in ranked
                 )
 
         if m.card_stats:
-            xep = sorted(
-                m.card_stats.items(), key=lambda kv: -int((kv[1] or {}).get("n", 0))
-            )[:SO_LA_HAY_RA]
+            ranked = sorted(
+                m.card_stats.items(), key=lambda kv: -int((kv[1] or {}).get("count", 0))
+            )[:MAX_FREQUENT_CARDS]
             # Chỉ nhắc lá đã ra từ 2 lần trở lên, không thì chẳng có ý nghĩa gì.
-            xep = [(k, v) for k, v in xep if int((v or {}).get("n", 0)) >= 2]
-            if xep:
-                la_hay_ra = ", ".join(
-                    f"{(v or {}).get('name', k)} ({(v or {}).get('n')} lần)"
-                    for k, v in xep
+            ranked = [(k, v) for k, v in ranked if int((v or {}).get("count", 0)) >= 2]
+            if ranked:
+                frequent_cards_label = ", ".join(
+                    f"{(v or {}).get('name', k)} ({(v or {}).get('count')} lần)"
+                    for k, v in ranked
                 )
 
-        chuyen_dang_do = list(m.open_threads or [])[:SO_CHUYEN_DANG_DO]
+        open_threads = list(m.open_threads or [])[:MAX_OPEN_THREADS]
 
-    tranh = None
+    avoid_topics_label = None
     if p is not None and p.avoid_topics:
-        tranh = ", ".join(p.avoid_topics)
+        avoid_topics_label = ", ".join(p.avoid_topics)
 
     return {
-        "ho_so": ho_so,
-        "xung_ho": xung_ho,
-        "tom_tat": tom_tat,
-        "chu_de_lap": chu_de_lap,
-        "la_hay_ra": la_hay_ra,
-        "chuyen_dang_do": chuyen_dang_do,
-        "tranh_chu_de": tranh,
+        "profile_lines": profile_lines,
+        "pronoun_form": pronoun_form,
+        "summary": summary,
+        "recurring_theme_label": recurring_theme_label,
+        "frequent_cards_label": frequent_cards_label,
+        "open_threads": open_threads,
+        "avoid_topics_label": avoid_topics_label,
     }
 
 
-async def ghi_nhan_luot(
-    session: AsyncSession, user_id, reading: Reading, ten_la: dict[str, str]
+async def record_turn(
+    session: AsyncSession, user_id, reading: Reading, card_names: dict[str, str]
 ) -> None:
     """Cập nhật thống kê sau khi bốc — Python thuần, không tốn token."""
-    m = await lay_hoac_tao_memory(session, user_id)
+    m = await get_or_create_memory(session, user_id)
 
     stats = dict(m.card_stats or {})
     now = datetime.now(UTC).isoformat()
     for c in reading.cards:
         cid = c["card_id"]
-        o = stats.get(cid) or {"n": 0, "upright": 0, "reversed": 0}
-        o["n"] = int(o.get("n", 0)) + 1
+        o = stats.get(cid) or {"count": 0, "upright": 0, "reversed": 0}
+        o["count"] = int(o.get("count", 0)) + 1
         o[c["orientation"]] = int(o.get(c["orientation"], 0)) + 1
         o["last_seen"] = now
-        o["name"] = ten_la.get(cid, cid)
+        o["name"] = card_names.get(cid, cid)
         stats[cid] = o
     m.card_stats = stats
 
@@ -195,94 +194,100 @@ async def ghi_nhan_luot(
     session.add(m)
 
 
-def can_tom_tat_lai(m: UserMemory, so_luot_chua_gop: int) -> bool:
+def should_resummarize(m: UserMemory, unmerged_reading_count: int) -> bool:
     """Tóm tắt lại là lời gọi LLM duy nhất ngoài luồng chính — gọi thưa thôi."""
-    if so_luot_chua_gop >= SO_LUOT_MOI_TRUOC_KHI_TOM_TAT:
+    if unmerged_reading_count >= RESUMMARIZE_AFTER_READINGS:
         return True
     if (
         m.rolling_summary
         and m.summarized_at
-        and datetime.now(UTC) - m.summarized_at > HAN_TOM_TAT
-        and so_luot_chua_gop > 0
+        and datetime.now(UTC) - m.summarized_at > SUMMARY_STALE_AFTER
+        and unmerged_reading_count > 0
     ):
         return True
     return False
 
 
-async def cap_nhat_tom_tat(session: AsyncSession, user_id) -> bool:
+async def update_rolling_summary(session: AsyncSession, user_id) -> bool:
     """Gộp các lượt chưa tóm tắt vào rolling_summary. Trả True nếu có chạy.
 
     Idempotent nhờ `summarized_through_id`: nếu FastAPI Cloud giết background
     task giữa chừng thì lần sau chạy bù, không hỏng gì.
     """
-    from app.ai.deepseek import LoiDeepSeek, chat_khong_stream
-    from app.models.message import PHASE_LUAN_GIAI, Message
+    from app.ai.deepseek import DeepSeekError, chat_non_stream
+    from app.models.message import PHASE_INTERPRETATION, Message
     from app.prompts import registry
     from app.settings import settings
-    from app.tarot.deck import lay_deck
+    from app.tarot.deck import get_deck
 
-    m = await lay_hoac_tao_memory(session, user_id)
+    m = await get_or_create_memory(session, user_id)
 
     q = select(Reading).where(Reading.user_id == user_id).order_by(Reading.created_at)
     if m.summarized_through_id is not None:
-        moc = await session.get(Reading, m.summarized_through_id)
-        if moc is not None:
-            q = q.where(Reading.created_at > moc.created_at)
-    chua_gop = list((await session.execute(q)).scalars().all())
+        last_merged = await session.get(Reading, m.summarized_through_id)
+        if last_merged is not None:
+            q = q.where(Reading.created_at > last_merged.created_at)
+    unmerged_readings = list((await session.execute(q)).scalars().all())
 
-    if not can_tom_tat_lai(m, len(chua_gop)):
+    if not should_resummarize(m, len(unmerged_readings)):
         return False
 
-    deck = lay_deck()
-    cac_luot = []
-    for r in chua_gop:
-        tin = (
-            await session.execute(
-                select(Message)
-                .where(
-                    Message.reading_id == r.id,
-                    Message.phase == PHASE_LUAN_GIAI,
-                    Message.role == "assistant",
-                )
-                .limit(1)
+    # Một truy vấn cho TẤT CẢ các lượt, thay vì mỗi lượt một lần SELECT.
+    rows = (
+        await session.execute(
+            select(Message)
+            .where(
+                Message.reading_id.in_([r.id for r in unmerged_readings]),
+                Message.phase == PHASE_INTERPRETATION,
+                Message.role == "assistant",
             )
-        ).scalars().first()
-        ten = ", ".join(
-            (deck.lay(c["card_id"]) or {}).get("name", c["card_id"]) for c in r.cards
+            .order_by(Message.seq)
         )
-        cac_luot.append(
+    ).scalars().all()
+    interpretation_by_reading: dict[Any, Message] = {}
+    for row in rows:
+        interpretation_by_reading.setdefault(row.reading_id, row)
+
+    deck = get_deck()
+    turns = []
+    for r in unmerged_readings:
+        assistant_message = interpretation_by_reading.get(r.id)
+        card_names_str = ", ".join(
+            (deck.get(c["card_id"]) or {}).get("name", c["card_id"]) for c in r.cards
+        )
+        turns.append(
             {
-                "ngay": r.created_at.date().isoformat(),
-                "cau_hoi": r.question[:160],
-                "ten_la": ten,
-                "trich": (tin.content[:220] if tin else "(chưa luận giải)"),
+                "date": r.created_at.date().isoformat(),
+                "question": r.question[:160],
+                "card_names": card_names_str,
+                "excerpt": (assistant_message.content[:220] if assistant_message else "(chưa luận giải)"),
             }
         )
 
-    prompt = registry.render_nhiem_vu(
+    prompt = registry.render_task_block(
         settings.PROMPT_VERSION,
         "30_memory_update.md.j2",
-        tom_tat_cu=m.rolling_summary or "",
-        cac_luot=cac_luot,
+        previous_summary=m.rolling_summary or "",
+        turns=turns,
     )
 
     try:
-        kq = await chat_khong_stream(
+        result = await chat_non_stream(
             [{"role": "user", "content": prompt}],
             model=settings.DEEPSEEK_MODEL,
             max_tokens=600,
             temperature=0.3,
             thinking=False,
         )
-    except LoiDeepSeek:
+    except DeepSeekError:
         log.warning("Không tóm tắt được ký ức, để lần sau chạy bù.")
         return False
 
-    m.rolling_summary = (kq.van_ban or "").strip()[:DAI_TOM_TAT_TOI_DA]
-    m.summarized_through_id = chua_gop[-1].id
+    m.rolling_summary = (result.text or "").strip()[:MAX_SUMMARY_LENGTH]
+    m.summarized_through_id = unmerged_readings[-1].id
     m.summarized_at = datetime.now(UTC)
     m.updated_at = datetime.now(UTC)
     session.add(m)
     await session.commit()
-    log.info("Đã cập nhật ký ức cho user %s (%d lượt)", user_id, len(chua_gop))
+    log.info("Đã cập nhật ký ức cho user %s (%d lượt)", user_id, len(unmerged_readings))
     return True

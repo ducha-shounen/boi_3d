@@ -18,18 +18,18 @@ from app.settings import settings
 _hasher = PasswordHash.recommended()
 
 
-def bam_mat_khau(mat_khau: str) -> str:
-    return _hasher.hash(mat_khau)
+def hash_password(password: str) -> str:
+    return _hasher.hash(password)
 
 
-def kiem_mat_khau(mat_khau: str, bam: str) -> bool:
+def verify_password(password: str, bam: str) -> bool:
     try:
-        return _hasher.verify(mat_khau, bam)
+        return _hasher.verify(password, bam)
     except Exception:  # noqa: BLE001 — hash hỏng/định dạng lạ đều coi như sai
         return False
 
 
-def tao_access_token(user_id: uuid.UUID, role: str) -> tuple[str, int]:
+def create_access_token(user_id: uuid.UUID, role: str) -> tuple[str, int]:
     """Trả về (token, số giây còn hiệu lực)."""
     song = timedelta(minutes=settings.ACCESS_TOKEN_MINUTES)
     now = datetime.now(UTC)
@@ -44,7 +44,7 @@ def tao_access_token(user_id: uuid.UUID, role: str) -> tuple[str, int]:
     return token, int(song.total_seconds())
 
 
-def doc_access_token(token: str) -> dict[str, Any] | None:
+def decode_access_token(token: str) -> dict[str, Any] | None:
     """Giải mã và kiểm chữ ký. Trả None nếu token hỏng hoặc hết hạn."""
     try:
         payload = jwt.decode(
@@ -57,15 +57,15 @@ def doc_access_token(token: str) -> dict[str, Any] | None:
     return payload
 
 
-def sinh_refresh_token() -> tuple[str, str]:
+def generate_refresh_token() -> tuple[str, str]:
     """Trả về (token gốc để gửi vào cookie, sha256 để lưu DB).
 
     Token gốc KHÔNG BAO GIỜ được lưu xuống DB — nếu DB rò rỉ thì kẻ tấn công
     cũng không mạo danh được ai.
     """
     raw = secrets.token_urlsafe(32)
-    return raw, bam_refresh_token(raw)
+    return raw, hash_refresh_token(raw)
 
 
-def bam_refresh_token(raw: str) -> str:
+def hash_refresh_token(raw: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()

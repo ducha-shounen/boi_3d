@@ -10,41 +10,41 @@ import { Link, useLocation } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 
 export function NavBar() {
-  const { user, dangXuat } = useAuth()
-  const loc = useLocation()
-  const [mo, setMo] = useState(false)
+  const { user, logout } = useAuth()
+  const location = useLocation()
+  const [open, setOpen] = useState(false)
 
   // Đổi trang thì đóng, nếu không ngăn kéo còn treo lại trên trang mới.
-  useEffect(() => setMo(false), [loc.pathname])
+  useEffect(() => setOpen(false), [location.pathname])
 
   useEffect(() => {
-    if (!mo) return
-    const phim = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMo(false)
+    if (!open) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
     }
-    window.addEventListener('keydown', phim)
-    return () => window.removeEventListener('keydown', phim)
-  }, [mo])
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [open])
 
   if (!user) return null
 
-  const dang = (p: string) =>
-    loc.pathname === p || (p !== '/' && loc.pathname.startsWith(p))
+  const isActive = (p: string) =>
+    location.pathname === p || (p !== '/' && location.pathname.startsWith(p))
       ? ' nav-dang'
       : ''
 
   // Bấm đúng mục đang mở thì pathname không đổi nên effect ở trên không chạy —
   // vẫn phải đóng bằng tay.
-  const dong = () => setMo(false)
+  const close = () => setOpen(false)
 
   return (
     <>
       <button
-        className={`nav-ba-gach${mo ? ' nav-ba-gach-mo' : ''}`}
-        aria-label={mo ? 'Đóng điều hướng' : 'Mở điều hướng'}
-        aria-expanded={mo}
+        className={`nav-ba-gach${open ? ' nav-ba-gach-mo' : ''}`}
+        aria-label={open ? 'Đóng điều hướng' : 'Mở điều hướng'}
+        aria-expanded={open}
         aria-controls='nav-chinh'
-        onClick={() => setMo((v) => !v)}
+        onClick={() => setOpen((v) => !v)}
       >
         <span />
         <span />
@@ -52,43 +52,43 @@ export function NavBar() {
       </button>
 
       <div
-        className={`nav-nen${mo ? ' nav-nen-hien' : ''}`}
-        onClick={dong}
+        className={`nav-nen${open ? ' nav-nen-hien' : ''}`}
+        onClick={close}
         aria-hidden='true'
       />
 
-      <nav id='nav-chinh' className={`ui nav${mo ? ' nav-mo' : ''}`}>
-        <Link className={`nav-link${dang('/')}`} to='/' onClick={dong}>
+      <nav id='nav-chinh' className={`ui nav${open ? ' nav-mo' : ''}`}>
+        <Link className={`nav-link${isActive('/')}`} to='/' onClick={close}>
           Bộ bài
         </Link>
         <Link
-          className={`nav-link${dang('/lich-su')}`}
-          to='/lich-su'
-          onClick={dong}
+          className={`nav-link${isActive('/history')}`}
+          to='/history'
+          onClick={close}
         >
           Lịch sử
         </Link>
-        <Link className={`nav-link${dang('/ho-so')}`} to='/ho-so' onClick={dong}>
+        <Link className={`nav-link${isActive('/profile')}`} to='/profile' onClick={close}>
           Hồ sơ
         </Link>
         <Link
-          className={`nav-link${dang('/doi-mat-khau')}`}
-          to='/doi-mat-khau'
-          onClick={dong}
+          className={`nav-link${isActive('/change-password')}`}
+          to='/change-password'
+          onClick={close}
         >
           Đổi mật khẩu
         </Link>
         {user.role === 'admin' && (
           <Link
-            className={`nav-link${dang('/quan-tri')}`}
-            to='/quan-tri'
-            onClick={dong}
+            className={`nav-link${isActive('/admin')}`}
+            to='/admin'
+            onClick={close}
           >
             Quản trị
           </Link>
         )}
         <span className='nav-ten'>{user.display_name || user.username}</span>
-        <button className='nav-link nav-nut' onClick={() => void dangXuat()}>
+        <button className='nav-link nav-nut' onClick={() => void logout()}>
           Đăng xuất
         </button>
       </nav>

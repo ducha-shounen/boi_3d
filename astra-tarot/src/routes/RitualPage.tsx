@@ -12,66 +12,61 @@
 // một vũ đạo mới — bộ bài tiếp tục múa thay vì đứng hình. Lá về giữa vòng đó
 // thì ĐỢI HẾT VÒNG rồi mới trao, chứ không cắt ngang động tác.
 //
-// MỐC TRAO BÀI LÀ `onShuffleComplete` CỦA ShuffleDeck, không phải setTimeout.
-// Bản trước hẹn giờ riêng bằng setTimeout(SHUFFLE_MS): hết giờ mà chưa có lá
-// thì nó chỉ tăng runId rồi thôi — không hẹn giờ lại, cũng không nhả cờ mà
-// đường dự phòng đang chờ. Lá về muộn là kẹt vĩnh viễn ở pha 'shuffling':
-// luồng khai mở vẫn chảy đủ chữ, nhưng ReadingPanel không hiện và luận giải
-// không bao giờ khởi động. Nay ShuffleDeck báo sau MỖI vòng nên tự lặp được.
+// MỐC TRAO BÀI LÀ `onShuffleComplete` CỦA ShuffleDeck, không phải setTimeout:
+// ShuffleDeck báo sau MỖI vòng nên lá về muộn vẫn được trao ở cuối vòng kế
+// tiếp. Hẹn giờ riêng thì lá về muộn sẽ kẹt vĩnh viễn ở pha 'shuffling'.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls, Environment } from '@react-three/drei'
 import { EffectComposer, Bloom } from '@react-three/postprocessing'
-import { CameraTuChinh } from '../components/CameraTuChinh'
+import { CameraFraming } from '../components/CameraFraming'
 import { Ritual, type RitualPhase } from '../components/Ritual'
 import { QuestionCloud } from '../components/QuestionCloud'
 import { ReadingPanel } from '../components/ReadingPanel'
-import { ChatNoi } from '../components/ChatNoi'
-import { ChiBaoLa, useVuotNgang } from '../components/LuotChonLa'
-import { NutMoGiaiNghia } from '../components/NutMoGiaiNghia'
-import { batDauThu, dungThu, layEntropy } from '../lib/entropy'
+import { ChatButton } from '../components/ChatButton'
+import { CardIndicator, useHorizontalSwipe } from '../components/CardSwipeNav'
+import { OpenReadingButton } from '../components/OpenReadingButton'
+import { startCapture, stopCapture, getEntropy } from '../lib/entropy'
 import {
-  bocBai,
-  layHanMuc,
-  moTaThoiGianReset,
-  sangDraws,
-  streamKhaiMo,
-  streamLuanGiai,
-  xemTruoc,
+  drawCards,
+  getQuota,
+  describeResetTime,
+  toDraws,
+  streamOpening,
+  streamInterpretation,
+  previewReading,
   ENTROPY_WINDOW_MS,
   SHUFFLE_MS,
   type Draw,
-  type HanMuc,
+  type Quota,
   type Reading,
 } from '../lib/api'
 
-const TRE_TRUOC_LUAN_GIAI_MS = 800
+const DELAY_BEFORE_INTERPRETATION_MS = 800
 
-// Hạn chót cho POST /tarot/draw, tính từ lúc chốt entropy. Đặt bằng đúng hai
-// vòng vũ đạo: quá đó thì backend không phải là "chậm" nữa mà là hỏng, và để
-// bộ bài múa tiếp chỉ tổ giấu lỗi khỏi mắt người dùng. Rộng tay chừng này là
-// để cold start của Neon/Render còn kịp thở.
+// Hạn chót cho POST /tarot/draw = đúng hai vòng vũ đạo. Quá đó thì backend
+// không phải "chậm" mà là hỏng, để bộ bài múa tiếp chỉ tổ giấu lỗi.
 const HAN_BOC_MS = SHUFFLE_MS * 2
 
 // Ngưỡng bắt đầu nhắc "sắp hết lượt".
-const NGUONG_NHAC = 3
+const WARNING_THRESHOLD = 3
 
-function thongDiepHetLuot(hm: HanMuc): string {
-  if (hm.gioi_han === 0) {
+function quotaExhaustedMessage(hm: Quota): string {
+  if (hm.limit === 0) {
     return 'Tài khoản của bạn chưa được mở quyền bốc bài. Hãy liên hệ người quản lý hệ thống nhé.'
   }
-  return `Hôm nay bạn đã xem hết ${hm.gioi_han} lượt. Hạn mức làm mới sau ${moTaThoiGianReset(hm.giay_toi_khi_reset)}.`
+  return `Hôm nay bạn đã xem hết ${hm.limit} lượt. Hạn mức làm mới sau ${describeResetTime(hm.seconds_until_reset)}.`
 }
 
 /** Màn cảm ứng hẹp — quyết định một lần lúc mount là đủ. */
-function dungLaMobile(): boolean {
+function isMobileDevice(): boolean {
   if (typeof window === 'undefined') return false
   return window.matchMedia('(max-width: 820px), (pointer: coarse)').matches
 }
 
 export function RitualPage() {
-  const [laMobile] = useState(dungLaMobile)
+  const [isMobile] = useState(isMobileDevice)
   const [phase, setPhase] = useState<RitualPhase>('home')
   const [askOpen, setAskOpen] = useState(false)
   const [runId, setRunId] = useState(0)
@@ -79,29 +74,26 @@ export function RitualPage() {
   const [draws, setDraws] = useState<Draw[] | null>(null)
   const [readingId, setReadingId] = useState<string | null>(null)
 
-  const [khaiMo, setKhaiMo] = useState('')
-  const [luanGiai, setLuanGiai] = useState('')
+  const [opening, setOpening] = useState('')
+  const [interpretation, setInterpretation] = useState('')
   const [caveat, setCaveat] = useState<string | null>(null)
-  const [loi, setLoi] = useState<string | null>(null)
-  const [dangSuyNghi, setDangSuyNghi] = useState(false)
-  const [xongKhaiMo, setXongKhaiMo] = useState(false)
-  const [xongLuanGiai, setXongLuanGiai] = useState(false)
-  const [hanMuc, setHanMuc] = useState<HanMuc | null>(null)
-  // Số vòng vũ đạo đã múa THÊM vì lá chưa về. >0 nghĩa là đang chờ lâu bất
-  // thường — dùng để đổi lời trên pill thay vì cứ "khẽ di tay" mãi.
+  const [error, setError] = useState<string | null>(null)
+  const [isThinking, setIsThinking] = useState(false)
+  const [openingDone, setOpeningDone] = useState(false)
+  const [interpretationDone, setInterpretationDone] = useState(false)
+  const [quota, setQuota] = useState<Quota | null>(null)
+  // >0 nghĩa là đang chờ lâu bất thường — dùng để đổi lời trên pill.
   const [vongCho, setVongCho] = useState(0)
 
-  // Nạp hạn mức khi vào trang và sau mỗi lượt, để người dùng biết trước còn
-  // bao nhiêu lượt thay vì bị chặn đột ngột.
-  const napHanMuc = useCallback(() => {
-    void layHanMuc()
-      .then(setHanMuc)
+  const loadQuota = useCallback(() => {
+    void getQuota()
+      .then(setQuota)
       .catch(() => {})
   }, [])
-  useEffect(napHanMuc, [napHanMuc])
+  useEffect(loadQuota, [loadQuota])
 
   const landed = useRef(0)
-  const daTrao = useRef(false)
+  const hasDealt = useRef(false)
   // `onShuffleComplete` chạy trong useFrame nên phải đọc lá qua ref — state
   // đóng băng trong callback sẽ luôn là null của lượt vừa bắt đầu.
   const drawsRef = useRef<Draw[] | null>(null)
@@ -114,10 +106,10 @@ export function RitualPage() {
   const bocAbort = useRef<AbortController | null>(null)
   // Khoá theo "readingId:phase" để <StrictMode> mount hai lần không mở hai
   // luồng. Backend cũng idempotent, nhưng cần CẢ HAI lớp mới chắc.
-  const daMoLuong = useRef<Set<string>>(new Set())
-  const daDapDu = useRef(false)
+  const openedStreams = useRef<Set<string>>(new Set())
+  const allLanded = useRef(false)
 
-  const donDep = useCallback(() => {
+  const cleanup = useCallback(() => {
     if (traoTimer.current) clearTimeout(traoTimer.current)
     traoTimer.current = null
     if (drawTimer.current) clearTimeout(drawTimer.current)
@@ -125,14 +117,14 @@ export function RitualPage() {
     abort.current?.abort()
     bocAbort.current?.abort()
     bocAbort.current = null
-    dungThu()
+    stopCapture()
   }, [])
 
-  useEffect(() => donDep, [donDep])
+  useEffect(() => cleanup, [cleanup])
 
-  const traoBai = useCallback(() => {
-    if (daTrao.current) return
-    daTrao.current = true
+  const dealCards = useCallback(() => {
+    if (hasDealt.current) return
+    hasDealt.current = true
     if (traoTimer.current) clearTimeout(traoTimer.current)
     traoTimer.current = null
     setPhase('dealing')
@@ -144,16 +136,14 @@ export function RitualPage() {
     setDraws(d)
   }, [])
 
-  // ShuffleDeck vừa chạy TRỌN một vòng vũ đạo. Đây là mốc trao bài duy nhất:
-  // có lá thì trao, chưa có thì tăng runId cho bộ bài múa thêm một vòng nữa và
-  // hỏi lại ở cuối vòng đó. Lá về giữa chừng vì thế luôn được đợi hết động tác
-  // đang dở rồi mới trao.
+  // Mốc trao bài duy nhất: có lá thì trao, chưa có thì múa thêm một vòng rồi
+  // hỏi lại — lá về giữa chừng luôn được đợi hết động tác đang dở.
   const khiXaoXong = useCallback(() => {
-    if (daTrao.current) return
-    if (drawsRef.current) return traoBai()
+    if (hasDealt.current) return
+    if (drawsRef.current) return dealCards()
     setRunId((r) => r + 1)
     setVongCho((v) => v + 1)
-  }, [traoBai])
+  }, [dealCards])
 
   /**
    * Lưới an toàn, bật khi đã có lá trong tay.
@@ -164,56 +154,56 @@ export function RitualPage() {
    * cắt ngang động tác còn hơn đứng hình.
    */
   const moLuoiAnToan = useCallback(() => {
-    if (traoTimer.current || daTrao.current) return
+    if (traoTimer.current || hasDealt.current) return
     traoTimer.current = setTimeout(() => {
       traoTimer.current = null
-      traoBai()
+      dealCards()
     }, SHUFFLE_MS * 2)
-  }, [traoBai])
+  }, [dealCards])
 
   // Mở luồng khai mở ngay khi có lá — chữ chảy trong lúc hiệu ứng xáo còn chạy.
-  const moKhaiMo = useCallback((rid: string) => {
-    const khoa = `${rid}:khai_mo`
-    if (daMoLuong.current.has(khoa)) return
-    daMoLuong.current.add(khoa)
+  const openOpeningStream = useCallback((readingId: string) => {
+    const key = `${readingId}:khai_mo`
+    if (openedStreams.current.has(key)) return
+    openedStreams.current.add(key)
 
-    void streamKhaiMo(
-      rid,
+    void streamOpening(
+      readingId,
       {
-        onChunk: (d) => setKhaiMo((s) => s + d),
+        onChunk: (d) => setOpening((s) => s + d),
         onError: (m) => {
-          setLoi(m)
-          setXongKhaiMo(true)
+          setError(m)
+          setOpeningDone(true)
         },
-        onDone: () => setXongKhaiMo(true),
+        onDone: () => setOpeningDone(true),
       },
       abort.current?.signal,
     )
   }, [])
 
-  const moLuanGiai = useCallback((rid: string) => {
-    const khoa = `${rid}:luan_giai`
-    if (daMoLuong.current.has(khoa)) return
-    daMoLuong.current.add(khoa)
+  const openInterpretationStream = useCallback((readingId: string) => {
+    const key = `${readingId}:luan_giai`
+    if (openedStreams.current.has(key)) return
+    openedStreams.current.add(key)
 
-    setDangSuyNghi(true)
-    void streamLuanGiai(
-      rid,
+    setIsThinking(true)
+    void streamInterpretation(
+      readingId,
       {
-        onThinking: () => setDangSuyNghi(true),
+        onThinking: () => setIsThinking(true),
         onChunk: (d) => {
-          setDangSuyNghi(false)
-          setLuanGiai((s) => s + d)
+          setIsThinking(false)
+          setInterpretation((s) => s + d)
         },
         onCaveat: (t) => setCaveat(t),
         onError: (m) => {
-          setLoi(m)
-          setDangSuyNghi(false)
-          setXongLuanGiai(true)
+          setError(m)
+          setIsThinking(false)
+          setInterpretationDone(true)
         },
         onDone: () => {
-          setDangSuyNghi(false)
-          setXongLuanGiai(true)
+          setIsThinking(false)
+          setInterpretationDone(true)
         },
       },
       abort.current?.signal,
@@ -221,26 +211,26 @@ export function RitualPage() {
   }, [])
 
   // Bắt đầu một lượt.
-  const batDau = useCallback(
-    (q: string) => {
-      donDep()
+  const startRun = useCallback(
+    (question: string) => {
+      cleanup()
       abort.current = new AbortController()
-      daMoLuong.current.clear()
+      openedStreams.current.clear()
 
-      setQuestion(q)
+      setQuestion(question)
       datDraws(null)
       setReadingId(null)
-      setKhaiMo('')
-      setLuanGiai('')
+      setOpening('')
+      setInterpretation('')
       setCaveat(null)
-      setLoi(null)
-      setXongKhaiMo(false)
-      setXongLuanGiai(false)
+      setError(null)
+      setOpeningDone(false)
+      setInterpretationDone(false)
       setAskOpen(false)
       setVongCho(0)
       landed.current = 0
-      daTrao.current = false
-      daDapDu.current = false
+      hasDealt.current = false
+      allLanded.current = false
       setRunId((r) => r + 1)
       setPhase('shuffling')
 
@@ -254,21 +244,21 @@ export function RitualPage() {
         // Hạn chót. `quaHan` để phân biệt hai kiểu huỷ dùng chung một
         // AbortError: hết giờ (phải báo cho người dùng) và người dùng tự bỏ
         // lượt / rời trang (im lặng, vì họ biết mình vừa làm gì rồi).
-        const boc = new AbortController()
-        bocAbort.current = boc
+        const drawAbort = new AbortController()
+        bocAbort.current = drawAbort
         let quaHan = false
         const hanTimer = setTimeout(() => {
           quaHan = true
-          boc.abort()
+          drawAbort.abort()
         }, HAN_BOC_MS)
 
         try {
-          const kq = await bocBai(q, layEntropy(), boc.signal)
-          dungThu()
-          datDraws(sangDraws(kq.cards))
-          setReadingId(kq.reading_id)
-          moKhaiMo(kq.reading_id)
-          napHanMuc()
+          const result = await drawCards(question, getEntropy(), drawAbort.signal)
+          stopCapture()
+          datDraws(toDraws(result.cards))
+          setReadingId(result.reading_id)
+          openOpeningStream(result.reading_id)
+          loadQuota()
           moLuoiAnToan()
         } catch (err) {
           // Đọc thẳng `.name`: fetch ném ra DOMException chứ không phải Error,
@@ -278,10 +268,10 @@ export function RitualPage() {
           // vào state, vì lượt MỚI có thể đã bắt đầu chạy rồi.
           if (laHuy && !quaHan) return
 
-          napHanMuc() // có thể vừa bị chặn vì hết hạn mức
-          dungThu()
+          loadQuota() // có thể vừa bị chặn vì hết hạn mức
+          stopCapture()
           // KHÔNG rơi về bốc bài phía client — sẽ phá mạch seed/kiểm chứng.
-          setLoi(
+          setError(
             quaHan
               ? 'Vũ trụ chưa kịp trả lời. Thử bốc lại một lượt nhé.'
               : err instanceof Error
@@ -291,77 +281,77 @@ export function RitualPage() {
           setPhase('home')
         } finally {
           clearTimeout(hanTimer)
-          if (bocAbort.current === boc) bocAbort.current = null
+          if (bocAbort.current === drawAbort) bocAbort.current = null
         }
       }, ENTROPY_WINDOW_MS)
     },
-    [donDep, moKhaiMo, datDraws, moLuoiAnToan, napHanMuc],
+    [cleanup, openOpeningStream, datDraws, moLuoiAnToan, loadQuota],
   )
 
-  const khiDap = useCallback(() => {
+  const handleLanded = useCallback(() => {
     landed.current += 1
     if (landed.current >= 3) {
-      daDapDu.current = true
+      allLanded.current = true
       setPhase('result')
     }
   }, [])
 
   // Khai mở xong + lá đã đáp → tự chạy tiếp luận giải.
   useEffect(() => {
-    if (!readingId || !xongKhaiMo || phase !== 'result' || loi) return
-    const t = setTimeout(() => moLuanGiai(readingId), TRE_TRUOC_LUAN_GIAI_MS)
+    if (!readingId || !openingDone || phase !== 'result' || error) return
+    const t = setTimeout(() => openInterpretationStream(readingId), DELAY_BEFORE_INTERPRETATION_MS)
     return () => clearTimeout(t)
-  }, [readingId, xongKhaiMo, phase, loi, moLuanGiai])
+  }, [readingId, openingDone, phase, error, openInterpretationStream])
 
-  // --- Mobile: xem từng lá một, phần chữ nằm sẵn bên dưới mạch cuộn ---------
+  // Mobile: xem từng lá một, phần chữ nằm sẵn bên dưới mạch cuộn
   // Trên màn dọc, bày ba lá cùng lúc thì mỗi lá chỉ còn bằng con tem — không
   // thấy được hoa văn, mà đó lại là thứ đẹp nhất của bộ bài.
-  const [tieuDiem, setTieuDiem] = useState(1) // bắt đầu ở lá Hiện tại
-  const [daCuonXuong, setDaCuonXuong] = useState(false)
+  const [focusIndex, setFocusIndex] = useState(1) // bắt đầu ở lá Hiện tại
+  const [hasScrolledDown, setHasScrolledDown] = useState(false)
 
   // Mỗi lượt mới thì đưa lại về lá giữa và thu phần chữ lại.
   useEffect(() => {
-    setTieuDiem(1)
-    setDaCuonXuong(false)
+    setFocusIndex(1)
+    setHasScrolledDown(false)
   }, [runId])
 
-  const moGiaiNghia = useCallback(() => {
+  const scrollToReading = useCallback(() => {
     document
       .querySelector('.doc-bai-than')
       ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [])
 
-  const lamLai = useCallback(() => {
-    donDep()
-    daTrao.current = false
+  const restart = useCallback(() => {
+    cleanup()
+    hasDealt.current = false
     setPhase('home')
     datDraws(null)
     setReadingId(null)
     setQuestion('')
-    setKhaiMo('')
-    setLuanGiai('')
+    setOpening('')
+    setInterpretation('')
     setCaveat(null)
-    setLoi(null)
-    setXongKhaiMo(false)
-    setXongLuanGiai(false)
+    setError(null)
+    setOpeningDone(false)
+    setInterpretationDone(false)
     setVongCho(0)
-    daMoLuong.current.clear()
-  }, [donDep, datDraws])
+    openedStreams.current.clear()
+  }, [cleanup, datDraws])
 
-  const xemTruocReading: Reading | null = draws
-    ? xemTruoc(question, draws)
+  const previewedReading: Reading | null = draws
+    ? previewReading(question, draws)
     : null
 
   // Ba lá đã (hoặc đang) rời bộ bài ra chỗ của mình.
-  const dangTraiBai = phase === 'dealing' || phase === 'result'
+  const isDealing = phase === 'dealing' || phase === 'result'
 
   // Cử chỉ vuốt ngang đổi lá. Hook phải gọi vô điều kiện, nên điều kiện bật
   // nằm trong `bat` chứ không phải ở chỗ gọi.
-  const cuChiVuot = useVuotNgang({
-    soLa: draws?.length ?? 0,
-    tieuDiem,
-    onDoi: setTieuDiem,
-    bat: laMobile && phase === 'result' && draws !== null,
+  const swipeGesture = useHorizontalSwipe({
+    cardCount: draws?.length ?? 0,
+    focusIndex,
+    onChange: setFocusIndex,
+    enabled: isMobile && phase === 'result' && draws !== null,
   })
 
   return (
@@ -392,29 +382,29 @@ export function RitualPage() {
             z=15 xuống z≈8.6 trong một khung hình — vừa làm bộ bài "tự dưng
             phóng to", vừa cắt cụt vũ đạo xáo vì khung hình một-lá chỉ rộng 2.5
             đơn vị mà các thao tác xáo văng ra tới ±3. */}
-        <CameraTuChinh
-          dangTraiBai={dangTraiBai}
-          motLaMotLuc={laMobile && dangTraiBai}
+        <CameraFraming
+          isDealing={isDealing}
+          singleCardMode={isMobile && isDealing}
         />
 
         <Ritual
           phase={phase}
           runId={runId}
           draws={draws}
-          tieuDiem={laMobile ? tieuDiem : null}
-          onChonLa={setTieuDiem}
+          focusIndex={isMobile ? focusIndex : null}
+          onSelectCard={setFocusIndex}
           onPick={() => {
             // Hết lượt thì báo ngay, đừng để người dùng gõ xong câu hỏi rồi
             // mới bị chặn.
-            if (hanMuc?.het_han_muc) {
-              setLoi(thongDiepHetLuot(hanMuc))
+            if (quota?.exhausted) {
+              setError(quotaExhaustedMessage(quota))
               return
             }
-            batDauThu() // bắt đầu thu entropy ngay khi mở ô câu hỏi
+            startCapture() // bắt đầu thu entropy ngay khi mở ô câu hỏi
             setAskOpen(true)
           }}
           onShuffleComplete={khiXaoXong}
-          onLanded={khiDap}
+          onLanded={handleLanded}
           onMove={() => {}}
         />
 
@@ -429,14 +419,14 @@ export function RitualPage() {
             vuốt dọc thuộc về mạch đọc.
 
             maxDistance phải đủ rộng để không kẹp mất khoảng cách mà
-            CameraTuChinh tính cho màn dọc (tới 15).
+            CameraFraming tính cho màn dọc (tới 15).
 
             KHÔNG đặt `target` theo ba lá: OrbitControls luôn xoay camera để
             nhìn về target, nên target=[0,1.25,0] sẽ khiến camera hếch lên và
             kéo ba lá về lại chính giữa màn — đúng thứ mà việc nâng lá đang cố
             tránh. Để target ở gốc thì hướng nhìn song song trục z, và lá nằm
             cao hơn tâm màn đúng bằng khoảng đã nâng. */}
-        {(!laMobile || phase === 'home') && (
+        {(!isMobile || phase === 'home') && (
           <OrbitControls
             enablePan={false}
             enableDamping
@@ -461,25 +451,25 @@ export function RitualPage() {
 
       {askOpen && (
         <QuestionCloud
-          onSubmit={batDau}
+          onSubmit={startRun}
           onClose={() => {
-            dungThu()
+            stopCapture()
             setAskOpen(false)
           }}
         />
       )}
 
       {/* Chỉ nhắc khi sắp hết hoặc đã hết — còn nhiều thì không làm phiền. */}
-      {phase === 'home' && hanMuc && hanMuc.con_lai <= NGUONG_NHAC && (
+      {phase === 'home' && quota && quota.remaining <= WARNING_THRESHOLD && (
         <div className='ui han-muc'>
-          {hanMuc.het_han_muc ? (
+          {quota.exhausted ? (
             <>
               Hết lượt hôm nay · làm mới sau{' '}
-              {moTaThoiGianReset(hanMuc.giay_toi_khi_reset)}
+              {describeResetTime(quota.seconds_until_reset)}
             </>
           ) : (
             <>
-              Còn <strong>{hanMuc.con_lai}</strong>/{hanMuc.gioi_han} lượt hôm
+              Còn <strong>{quota.remaining}</strong>/{quota.limit} lượt hôm
               nay
             </>
           )}
@@ -504,50 +494,50 @@ export function RitualPage() {
       )}
 
       {/* Mobile: chấm chỉ báo lá đang ngắm. Bề mặt bắt cử chỉ vuốt nằm trong
-          <ReadingPanel> (xem cuChiVuot bên dưới). Chỉ bật khi ba lá đã đáp
+          <ReadingPanel> (xem swipeGesture bên dưới). Chỉ bật khi ba lá đã đáp
           xong, nếu không cử chỉ sẽ tranh chấp với lúc đang trao bài. */}
-      {laMobile && phase === 'result' && draws && !daCuonXuong && (
-        <ChiBaoLa
-          soLa={draws.length}
-          tieuDiem={tieuDiem}
-          ten={draws.map((d) => d.card.name)}
-          onDoi={setTieuDiem}
+      {isMobile && phase === 'result' && draws && !hasScrolledDown && (
+        <CardIndicator
+          cardCount={draws.length}
+          focusIndex={focusIndex}
+          names={draws.map((d) => d.card.name)}
+          onChange={setFocusIndex}
         />
       )}
 
-      {(phase === 'result' || (phase === 'dealing' && khaiMo)) &&
-        xemTruocReading && (
+      {(phase === 'result' || (phase === 'dealing' && opening)) &&
+        previewedReading && (
           <ReadingPanel
-            reading={xemTruocReading}
+            reading={previewedReading}
             readingId={readingId}
-            khaiMo={khaiMo}
-            luanGiai={luanGiai}
+            opening={opening}
+            interpretation={interpretation}
             caveat={caveat}
-            loi={loi}
-            dangSuyNghi={dangSuyNghi}
-            xongLuanGiai={xongLuanGiai}
-            onLamLai={lamLai}
-            onDoiTrangThaiCuon={setDaCuonXuong}
-            cuChiVuot={cuChiVuot}
+            error={error}
+            isThinking={isThinking}
+            interpretationDone={interpretationDone}
+            onRestart={restart}
+            onScrollStateChange={setHasScrolledDown}
+            swipeGesture={swipeGesture}
           />
         )}
 
       {/* Lời mời đi xuống phần chữ. Biến mất ngay khi người dùng bắt đầu cuộn. */}
-      {laMobile && phase === 'result' && (
-        <NutMoGiaiNghia
-          hien={!daCuonXuong}
-          dangCho={!xongLuanGiai}
-          onMo={moGiaiNghia}
+      {isMobile && phase === 'result' && (
+        <OpenReadingButton
+          visible={!hasScrolledDown}
+          pending={!interpretationDone}
+          onOpen={scrollToReading}
         />
       )}
 
       {/* Nút hỏi tiếp chỉ xuất hiện khi đã có bài luận giải trọn vẹn — hỏi
           thêm lúc luận giải còn đang chảy thì không có gì để bám vào. */}
-      {xongLuanGiai && readingId && <ChatNoi readingId={readingId} />}
+      {interpretationDone && readingId && <ChatButton readingId={readingId} />}
 
-      {loi && phase === 'home' && (
+      {error && phase === 'home' && (
         <div className='ui bao-loi'>
-          {loi}
+          {error}
           <button className='bao-loi-thu-lai' onClick={() => setAskOpen(true)}>
             Bốc lại
           </button>

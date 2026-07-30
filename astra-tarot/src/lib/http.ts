@@ -8,33 +8,33 @@ const API_BASE = import.meta.env.VITE_API_BASE ?? '/api'
 
 let accessToken: string | null = null
 // Gọi khi phiên hết hạn hẳn — AuthProvider dùng để đá về màn đăng nhập.
-let onHetPhien: (() => void) | null = null
+let onSessionExpired: (() => void) | null = null
 // Giữ một promise refresh duy nhất: nhiều request cùng 401 thì chỉ làm mới MỘT
 // lần, thay vì đua nhau xoay refresh token và tự thu hồi phiên của chính mình.
-let dangLamMoi: Promise<boolean> | null = null
+let refreshPromise: Promise<boolean> | null = null
 
-export function datToken(token: string | null): void {
+export function setToken(token: string | null): void {
   accessToken = token
 }
 
-export function layToken(): string | null {
+export function getToken(): string | null {
   return accessToken
 }
 
-export function datCallbackHetPhien(fn: (() => void) | null): void {
-  onHetPhien = fn
+export function setSessionExpiredCallback(fn: (() => void) | null): void {
+  onSessionExpired = fn
 }
 
-export class LoiApi extends Error {
+export class ApiError extends Error {
   status: number
   constructor(status: number, message: string) {
     super(message)
-    this.name = 'LoiApi'
+    this.name = 'ApiError'
     this.status = status
   }
 }
 
-async function doc_loi(res: Response): Promise<string> {
+async function readError(res: Response): Promise<string> {
   try {
     const data = await res.json()
     if (typeof data?.detail === 'string') return data.detail
@@ -50,7 +50,7 @@ async function doc_loi(res: Response): Promise<string> {
 }
 
 // Kết quả của lần làm mới gần nhất, để nơi gọi lấy được cả thông tin user.
-let phienGanNhat: unknown = null
+let lastSession: unknown = null
 
 /**
  * Làm mới phiên. SINGLE-FLIGHT: nhiều lời gọi chồng nhau chỉ tạo ĐÚNG MỘT
@@ -62,63 +62,63 @@ let phienGanNhat: unknown = null
  * React gọi effect hai lần ở chế độ dev nên chuyện này CHẮC CHẮN xảy ra nếu
  * không khoá lại.
  */
-export function lamMoiPhien(): Promise<boolean> {
-  if (dangLamMoi) return dangLamMoi
-  dangLamMoi = (async () => {
+export function refreshSession(): Promise<boolean> {
+  if (refreshPromise) return refreshPromise
+  refreshPromise = (async () => {
     try {
       const res = await fetch(`${API_BASE}/auth/refresh`, {
         method: 'POST',
         credentials: 'include',
       })
       if (!res.ok) {
-        phienGanNhat = null
+        lastSession = null
         return false
       }
       const data = await res.json()
       accessToken = data.access_token
-      phienGanNhat = data
+      lastSession = data
       return true
     } catch {
-      phienGanNhat = null
+      lastSession = null
       return false
     } finally {
       // Nhả khoá ở vòng lặp sự kiện kế tiếp, để các lời gọi nối đuôi trong
       // cùng một tick vẫn dùng chung kết quả này.
       queueMicrotask(() => {
-        dangLamMoi = null
+        refreshPromise = null
       })
     }
   })()
-  return dangLamMoi
+  return refreshPromise
 }
 
-export function layPhienGanNhat<T>(): T | null {
-  return phienGanNhat as T | null
+export function getLastSession<T>(): T | null {
+  return lastSession as T | null
 }
 
-type TuyChon = RequestInit & { boQuaLamMoi?: boolean }
+type RequestOptions = RequestInit & { skipRefresh?: boolean }
 
 /** fetch có gắn token; gặp 401 thì làm mới phiên rồi thử lại ĐÚNG MỘT lần. */
-export async function apiFetch(duongDan: string, tuyChon: TuyChon = {}): Promise<Response> {
-  const { boQuaLamMoi, ...init } = tuyChon
+export async function apiFetch(path: string, options: RequestOptions = {}): Promise<Response> {
+  const { skipRefresh, ...init } = options
   const headers = new Headers(init.headers)
   if (accessToken) headers.set('Authorization', `Bearer ${accessToken}`)
   if (init.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
 
-  const res = await fetch(`${API_BASE}${duongDan}`, {
+  const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers,
     credentials: 'include',
   })
 
-  if (res.status !== 401 || boQuaLamMoi) return res
+  if (res.status !== 401 || skipRefresh) return res
 
-  const ok = await lamMoiPhien()
+  const ok = await refreshSession()
   if (!ok) {
     accessToken = null
-    onHetPhien?.()
+    onSessionExpired?.()
     return res
   }
 
@@ -127,16 +127,16 @@ export async function apiFetch(duongDan: string, tuyChon: TuyChon = {}): Promise
   if (init.body && !headers2.has('Content-Type')) {
     headers2.set('Content-Type', 'application/json')
   }
-  return fetch(`${API_BASE}${duongDan}`, {
+  return fetch(`${API_BASE}${path}`, {
     ...init,
     headers: headers2,
     credentials: 'include',
   })
 }
 
-export async function apiJson<T>(duongDan: string, tuyChon: TuyChon = {}): Promise<T> {
-  const res = await apiFetch(duongDan, tuyChon)
-  if (!res.ok) throw new LoiApi(res.status, await doc_loi(res))
+export async function apiJson<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const res = await apiFetch(path, options)
+  if (!res.ok) throw new ApiError(res.status, await readError(res))
   if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }

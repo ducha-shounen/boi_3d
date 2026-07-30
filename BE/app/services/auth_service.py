@@ -16,16 +16,16 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import (
-    bam_refresh_token,
-    kiem_mat_khau,
-    sinh_refresh_token,
+    hash_refresh_token,
+    verify_password,
+    generate_refresh_token,
 )
 from app.models.auth import RefreshToken
 from app.models.user import User
 from app.settings import settings
 
-SO_LAN_SAI_TOI_DA = 5
-THOI_GIAN_KHOA = timedelta(minutes=15)
+MAX_FAILED_LOGIN_ATTEMPTS = 5
+LOCKOUT_DURATION = timedelta(minutes=15)
 
 # Cửa sổ ân hạn khi một refresh token ĐÃ bị thay thế lại được gửi lên.
 #
@@ -37,18 +37,18 @@ THOI_GIAN_KHOA = timedelta(minutes=15)
 # Quy ước: token bị thay thế trong vòng GRACE giây, mà bản thay thế vẫn còn
 # sống → coi là đua hợp lệ, cấp lại phiên từ bản thay thế đó. Quá GRACE mới coi
 # là dấu hiệu bị đánh cắp và thu hồi toàn bộ.
-AN_HAN_XOAY_VONG = timedelta(seconds=20)
+ROTATION_GRACE_PERIOD = timedelta(seconds=20)
 
 
-class LoiDangNhap(Exception):
+class LoginError(Exception):
     """Sai tài khoản/mật khẩu, hoặc tài khoản bị khoá."""
 
-    def __init__(self, thong_diep: str) -> None:
-        super().__init__(thong_diep)
-        self.thong_diep = thong_diep
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.message = message
 
 
-async def xac_thuc(session: AsyncSession, username: str, mat_khau: str) -> User:
+async def authenticate(session: AsyncSession, username: str, password: str) -> User:
     username = username.strip().lower()
     res = await session.execute(select(User).where(User.username == username))
     user = res.scalar_one_or_none()
@@ -60,24 +60,24 @@ async def xac_thuc(session: AsyncSession, username: str, mat_khau: str) -> User:
 
     if user is None:
         # Vẫn băm một chuỗi giả để thời gian phản hồi không lộ việc user tồn tại.
-        kiem_mat_khau(mat_khau, "$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAA")
-        raise LoiDangNhap(mo_ho)
+        verify_password(password, "$argon2id$v=19$m=65536,t=3,p=4$AAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAA")
+        raise LoginError(mo_ho)
 
     if user.locked_until is not None and user.locked_until > now:
-        con_lai = int((user.locked_until - now).total_seconds() // 60) + 1
-        raise LoiDangNhap(f"Tài khoản tạm khoá do sai nhiều lần. Thử lại sau {con_lai} phút.")
+        remaining = int((user.locked_until - now).total_seconds() // 60) + 1
+        raise LoginError(f"Tài khoản tạm khoá do sai nhiều lần. Thử lại sau {remaining} phút.")
 
     if not user.is_active:
-        raise LoiDangNhap("Tài khoản đã bị khoá.")
+        raise LoginError("Tài khoản đã bị khoá.")
 
-    if not kiem_mat_khau(mat_khau, user.password_hash):
+    if not verify_password(password, user.password_hash):
         user.failed_login_count += 1
-        if user.failed_login_count >= SO_LAN_SAI_TOI_DA:
-            user.locked_until = now + THOI_GIAN_KHOA
+        if user.failed_login_count >= MAX_FAILED_LOGIN_ATTEMPTS:
+            user.locked_until = now + LOCKOUT_DURATION
             user.failed_login_count = 0
         session.add(user)
         await session.commit()
-        raise LoiDangNhap(mo_ho)
+        raise LoginError(mo_ho)
 
     user.failed_login_count = 0
     user.locked_until = None
@@ -88,90 +88,90 @@ async def xac_thuc(session: AsyncSession, username: str, mat_khau: str) -> User:
     return user
 
 
-async def cap_refresh_token(
+async def issue_refresh_token(
     session: AsyncSession,
     user_id: uuid.UUID,
     user_agent: str | None = None,
-    thay_the_cho: RefreshToken | None = None,
+    replaces: RefreshToken | None = None,
 ) -> str:
     """Sinh refresh token mới, trả về chuỗi gốc để đặt vào cookie."""
-    raw, token_hash = sinh_refresh_token()
-    ban_ghi = RefreshToken(
+    raw, token_hash = generate_refresh_token()
+    record = RefreshToken(
         user_id=user_id,
         token_hash=token_hash,
         expires_at=datetime.now(UTC) + timedelta(days=settings.REFRESH_TOKEN_DAYS),
         user_agent=(user_agent or "")[:255] or None,
     )
-    session.add(ban_ghi)
+    session.add(record)
     await session.flush()
 
-    if thay_the_cho is not None:
-        thay_the_cho.revoked_at = datetime.now(UTC)
-        thay_the_cho.replaced_by_id = ban_ghi.id
-        session.add(thay_the_cho)
+    if replaces is not None:
+        replaces.revoked_at = datetime.now(UTC)
+        replaces.replaced_by_id = record.id
+        session.add(replaces)
 
     await session.commit()
     return raw
 
 
-async def doi_refresh_token(
+async def rotate_refresh_token(
     session: AsyncSession, raw: str, user_agent: str | None = None
 ) -> tuple[User, str]:
     """Đổi refresh token cũ lấy token mới. Trả (user, refresh token mới)."""
-    token_hash = bam_refresh_token(raw)
+    token_hash = hash_refresh_token(raw)
     res = await session.execute(
         select(RefreshToken).where(RefreshToken.token_hash == token_hash)
     )
-    ban_ghi = res.scalar_one_or_none()
+    record = res.scalar_one_or_none()
 
-    if ban_ghi is None:
-        raise LoiDangNhap("Phiên không hợp lệ, đăng nhập lại nhé.")
+    if record is None:
+        raise LoginError("Phiên không hợp lệ, đăng nhập lại nhé.")
 
     now = datetime.now(UTC)
 
-    if ban_ghi.revoked_at is not None:
+    if record.revoked_at is not None:
         thay_the = (
-            await session.get(RefreshToken, ban_ghi.replaced_by_id)
-            if ban_ghi.replaced_by_id
+            await session.get(RefreshToken, record.replaced_by_id)
+            if record.replaced_by_id
             else None
         )
-        trong_an_han = now - ban_ghi.revoked_at <= AN_HAN_XOAY_VONG
-        con_song = (
+        within_grace_period = now - record.revoked_at <= ROTATION_GRACE_PERIOD
+        replacement_alive = (
             thay_the is not None
             and thay_the.revoked_at is None
             and thay_the.expires_at > now
         )
 
-        if trong_an_han and con_song:
+        if within_grace_period and replacement_alive:
             # Đua request hợp lệ (hai tab / gửi lại / StrictMode). Cấp phiên mới
             # từ chính bản thay thế, không đụng gì tới cả chuỗi.
-            user = await session.get(User, ban_ghi.user_id)
+            user = await session.get(User, record.user_id)
             if user is None or not user.is_active:
-                raise LoiDangNhap("Tài khoản không còn hoạt động.")
-            raw_moi = await cap_refresh_token(
-                session, user.id, user_agent=user_agent, thay_the_cho=thay_the
+                raise LoginError("Tài khoản không còn hoạt động.")
+            new_raw_token = await issue_refresh_token(
+                session, user.id, user_agent=user_agent, replaces=thay_the
             )
-            return user, raw_moi
+            return user, new_raw_token
 
         # Ngoài cửa sổ ân hạn → coi như token bị đánh cắp. Thu hồi TOÀN BỘ.
-        await thu_hoi_tat_ca(session, ban_ghi.user_id)
-        raise LoiDangNhap("Phiên đã bị thu hồi vì lý do an toàn. Đăng nhập lại nhé.")
+        await revoke_all(session, record.user_id)
+        raise LoginError("Phiên đã bị thu hồi vì lý do an toàn. Đăng nhập lại nhé.")
 
-    if ban_ghi.expires_at <= now:
-        raise LoiDangNhap("Phiên đã hết hạn, đăng nhập lại nhé.")
+    if record.expires_at <= now:
+        raise LoginError("Phiên đã hết hạn, đăng nhập lại nhé.")
 
-    user = await session.get(User, ban_ghi.user_id)
+    user = await session.get(User, record.user_id)
     if user is None or not user.is_active:
-        raise LoiDangNhap("Tài khoản không còn hoạt động.")
+        raise LoginError("Tài khoản không còn hoạt động.")
 
-    raw_moi = await cap_refresh_token(
-        session, user.id, user_agent=user_agent, thay_the_cho=ban_ghi
+    new_raw_token = await issue_refresh_token(
+        session, user.id, user_agent=user_agent, replaces=record
     )
-    return user, raw_moi
+    return user, new_raw_token
 
 
-async def thu_hoi(session: AsyncSession, raw: str) -> None:
-    token_hash = bam_refresh_token(raw)
+async def revoke(session: AsyncSession, raw: str) -> None:
+    token_hash = hash_refresh_token(raw)
     await session.execute(
         update(RefreshToken)
         .where(RefreshToken.token_hash == token_hash, RefreshToken.revoked_at.is_(None))
@@ -180,7 +180,7 @@ async def thu_hoi(session: AsyncSession, raw: str) -> None:
     await session.commit()
 
 
-async def thu_hoi_tat_ca(session: AsyncSession, user_id: uuid.UUID) -> None:
+async def revoke_all(session: AsyncSession, user_id: uuid.UUID) -> None:
     await session.execute(
         update(RefreshToken)
         .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))

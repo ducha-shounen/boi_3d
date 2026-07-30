@@ -13,70 +13,71 @@ from app.ai import memory
 from app.core.deps import ActiveUser, DbSession
 from app.db import SessionLocal
 from app.services import quota
+from app.services import reading_service as rs
 from app.models.reading import STATUS_DRAWING, Reading
-from app.schemas.tarot import BocBaiIn, BocBaiOut, KiemChungOut, LaBocOut
+from app.schemas.tarot import DrawCardsIn, DrawCardsOut, VerifyOut, DrawnCardOut
 from app.settings import settings
 from app.tarot import intent as intent_mod
-from app.tarot.deck import lay_deck
-from app.tarot.entropy import dan_hat_giong, mo_ta_nguon, tinh_seed
-from app.tarot.shuffle import ALGO_HIEN_TAI, boc_tu_hat
+from app.tarot.deck import get_deck
+from app.tarot.entropy import derive_seed, describe_source, compute_seed
+from app.tarot.shuffle import CURRENT_ALGO_VERSION, draw_from_seed
 
 log = logging.getLogger("astra.tarot")
 
 router = APIRouter(prefix="/tarot", tags=["tarot"])
 
 
-async def _tom_tat_nen(user_id: uuid.UUID) -> None:
+async def _summarize_memory_in_background(user_id: uuid.UUID) -> None:
     """Cập nhật ký ức ở nền, dùng session riêng (session của request đã đóng)."""
     try:
         async with SessionLocal() as s:
-            await memory.cap_nhat_tom_tat(s, user_id)
+            await memory.update_rolling_summary(s, user_id)
     except Exception:
         log.exception("Tóm tắt ký ức ở nền thất bại — lần sau sẽ chạy bù.")
 
 
-@router.post("/draw", response_model=BocBaiOut, status_code=status.HTTP_201_CREATED)
-async def boc_bai(
-    payload: BocBaiIn,
+@router.post("/draw", response_model=DrawCardsOut, status_code=status.HTTP_201_CREATED)
+async def draw_cards(
+    payload: DrawCardsIn,
     user: ActiveUser,
     session: DbSession,
     tasks: BackgroundTasks,
     response: Response,
-) -> BocBaiOut:
+) -> DrawCardsOut:
     # Trần chi tiêu: giới hạn lượt bốc theo NGÀY LỊCH giờ Việt Nam.
-    hm = await quota.lay_han_muc(session, user)
-    if hm.het_han_muc:
+    quota_status = await quota.get_quota_status(session, user)
+    if quota_status.exhausted:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=quota.thong_diep_het_han_muc(hm),
-            headers={**quota.headers(hm), "Retry-After": str(hm.giay_toi_khi_reset)},
+            detail=quota.quota_exhausted_message(quota_status),
+            headers={**quota.headers(quota_status), "Retry-After": str(quota_status.seconds_until_reset)},
         )
 
-    seed_hex, nguyen_lieu = dan_hat_giong(
+    seed_hex, material = derive_seed(
         question=payload.question,
         points=payload.entropy.points,
         client_nonce=payload.entropy.client_nonce,
         client_ts=payload.entropy.client_ts,
         user_id=user.id,
     )
-    nguyen_lieu["source"] = mo_ta_nguon(nguyen_lieu)
+    material["source"] = describe_source(material)
 
-    la, nhat_ky = boc_tu_hat(seed_hex)
-    deck = lay_deck()
+    drawn_cards, shuffle_log = draw_from_seed(seed_hex)
+    deck = get_deck()
 
     # Chụp hồ sơ + ký ức MỘT LẦN tại đây. Mọi lời gọi model trong lượt đều dùng
     # ảnh chụp này, nên sửa hồ sơ giữa chừng không phá prefix cache.
-    snapshot = await memory.dung_snapshot(session, user)
+    snapshot = await memory.build_snapshot(session, user)
 
     reading = Reading(
         user_id=user.id,
         question=payload.question,
-        intent=intent_mod.phan_loai(payload.question),
+        intent=intent_mod.classify(payload.question),
         seed_hex=seed_hex,
-        entropy=nguyen_lieu,
-        algo_version=ALGO_HIEN_TAI,
-        shuffle_log=nhat_ky,
-        cards=[x.to_dict() for x in la],
+        entropy=material,
+        algo_version=CURRENT_ALGO_VERSION,
+        shuffle_log=shuffle_log,
+        cards=[x.to_dict() for x in drawn_cards],
         prompt_version=settings.PROMPT_VERSION,
         deck_hash=deck.hash,
         context_snapshot=snapshot,
@@ -87,29 +88,29 @@ async def boc_bai(
     await session.flush()
 
     # Thống kê lá + chủ đề: Python thuần, không tốn token.
-    ten_la = {
-        c["card_id"]: (deck.lay(c["card_id"]) or {}).get("name", c["card_id"])
+    card_names = {
+        c["card_id"]: (deck.get(c["card_id"]) or {}).get("name", c["card_id"])
         for c in reading.cards
     }
-    await memory.ghi_nhan_luot(session, user.id, reading, ten_la)
+    await memory.record_turn(session, user.id, reading, card_names)
     await session.commit()
     await session.refresh(reading)
 
     # Chạy bù việc tóm tắt ký ức nếu lần trước bị lỡ (scale-to-zero giết
     # background task). Nhờ `summarized_through_id` nên việc này idempotent.
-    tasks.add_task(_tom_tat_nen, user.id)
+    tasks.add_task(_summarize_memory_in_background, user.id)
 
     # Cho client biết còn bao nhiêu lượt, để hiện trước thay vì để người dùng
     # bị chặn đột ngột ở lần bốc kế tiếp.
-    hm_sau = await quota.lay_han_muc(session, user)
-    response.headers.update(quota.headers(hm_sau))
+    quota_status_after = await quota.get_quota_status(session, user)
+    response.headers.update(quota.headers(quota_status_after))
 
-    return BocBaiOut(
+    return DrawCardsOut(
         reading_id=reading.id,
         created_at=reading.created_at,
         question=reading.question,
         intent=reading.intent,
-        cards=[LaBocOut(**x.to_dict()) for x in la],
+        cards=[DrawnCardOut(**x.to_dict()) for x in drawn_cards],
         seed_hex=reading.seed_hex,
         algo_version=reading.algo_version,
         shuffle_log=reading.shuffle_log,
@@ -118,25 +119,23 @@ async def boc_bai(
     )
 
 
-@router.get("/readings/{reading_id}/verify", response_model=KiemChungOut)
-async def kiem_chung(
+@router.get("/readings/{reading_id}/verify", response_model=VerifyOut)
+async def verify_reading(
     reading_id: uuid.UUID, user: ActiveUser, session: DbSession
-) -> KiemChungOut:
+) -> VerifyOut:
     """Bốc lại từ hạt giống đã lưu và so với kết quả đã ghi.
 
     Chứng minh rằng lá bài không bị sửa sau lưng người dùng, và rằng lượt cũ
     tái lập được y hệt.
     """
-    reading = await session.get(Reading, reading_id)
-    if reading is None or (reading.user_id != user.id and not user.is_admin):
-        raise HTTPException(status_code=404, detail="Không tìm thấy lượt xem bài.")
+    reading = await rs.get_owned_reading(session, reading_id, user, allow_admin=True)
 
-    la_moi, _ = boc_tu_hat(reading.seed_hex, reading.algo_version)
-    stored = [LaBocOut(**c) for c in reading.cards]
-    recomputed = [LaBocOut(**x.to_dict()) for x in la_moi]
+    recomputed_cards, _ = draw_from_seed(reading.seed_hex, reading.algo_version)
+    stored = [DrawnCardOut(**c) for c in reading.cards]
+    recomputed = [DrawnCardOut(**x.to_dict()) for x in recomputed_cards]
 
     # Dẫn lại seed từ nguyên liệu đã lưu (bỏ các khoá phụ không tham gia băm).
-    goc = {
+    original_material = {
         k: reading.entropy.get(k)
         for k in (
             "question",
@@ -148,9 +147,9 @@ async def kiem_chung(
             "user_id",
         )
     }
-    seed_match = tinh_seed(goc) == reading.seed_hex
+    seed_match = compute_seed(original_material) == reading.seed_hex
 
-    return KiemChungOut(
+    return VerifyOut(
         reading_id=reading.id,
         seed_hex=reading.seed_hex,
         algo_version=reading.algo_version,

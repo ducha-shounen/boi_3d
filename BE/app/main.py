@@ -22,30 +22,18 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("astra")
 
 
-async def _chay_migration() -> None:
+async def _run_migrations() -> None:
     """Đưa schema lên `head` lúc khởi động.
 
-    Ba điều đáng nói, vì cách làm hiển nhiên nhất đều sai cả ba:
-
-    1. KHÔNG gọi `subprocess.run(["alembic", ...])`. Lệnh `alembic` chỉ có
-       trong .venv và không chắc nằm trên PATH của container; alembic.ini thì
-       ở BE/ trong khi thư mục làm việc là /app. Gọi thẳng API Python của
-       Alembic thì không phụ thuộc gì vào PATH lẫn thư mục hiện hành.
-
-    2. `command.upgrade` là hàm ĐỒNG BỘ và chạy mất vài giây. Gọi thẳng trong
-       lifespan sẽ chặn cứng vòng lặp sự kiện, treo cả tiến trình. Đẩy sang
-       thread khác bằng `asyncio.to_thread`.
-
-    3. Nhiều replica cùng boot sẽ cùng chạy migration. Chống đua bằng khoá tư
-       vấn Postgres, đặt trong migrations/env.py để cả lần chạy tay cũng được
-       bảo vệ — xem KHOA_MIGRATION ở đó.
-
-    Lỗi thì để nó ném ra: app không có schema thì có sống cũng chỉ trả 500 cho
-    mọi request. Thà container chết hẳn và hiện lên bảng deploy còn hơn phục
-    vụ một dịch vụ hỏng trong im lặng.
+    Gọi API Python của Alembic (không phải subprocess) để khỏi phụ thuộc PATH
+    và thư mục hiện hành. `command.upgrade` là hàm đồng bộ nên phải đẩy sang
+    thread khác, nếu không sẽ chặn cứng vòng lặp sự kiện. Nhiều replica cùng
+    boot được chống đua bằng khoá tư vấn Postgres — xem MIGRATION_LOCK_ID
+    trong migrations/env.py. Lỗi thì để ném ra: thà chết hẳn còn hơn phục vụ
+    một dịch vụ không có schema.
     """
-    goc = Path(__file__).resolve().parent.parent  # thư mục BE/
-    cfg = Config(str(goc / "alembic.ini"))
+    be_root = Path(__file__).resolve().parent.parent  # thư mục BE/
+    cfg = Config(str(be_root / "alembic.ini"))
 
     log.info("Đang chạy alembic upgrade head…")
     await asyncio.to_thread(command.upgrade, cfg, "head")
@@ -58,7 +46,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     # Migration phải xong TRƯỚC bootstrap_admin — hàm đó ghi vào bảng users.
     if settings.AUTO_MIGRATE:
-        await _chay_migration()
+        await _run_migrations()
     else:
         log.info("AUTO_MIGRATE=false — bỏ qua migration, nhớ tự chạy trước khi deploy.")
     if not settings.deepseek_configured:
@@ -104,10 +92,7 @@ def create_app() -> FastAPI:
     app.include_router(history.router, prefix="/api")
 
     # Phục vụ frontend đã build, NẾU có. Phải gắn SAU mọi route /api, nếu không
-    # catch-all sẽ nuốt hết. Cùng một origin nghĩa là không cần CORS và cookie
-    # refresh chạy đúng.
-    #
-    # Quy trình: cd astra-tarot && npm run build && cp -r dist/* ../BE/static/
+    # catch-all sẽ nuốt hết. Cách chép dist/ vào đây: xem BE/README.md.
     static_dir = Path(__file__).resolve().parent.parent / "static"
     if (static_dir / "index.html").exists():
         app.mount(
@@ -116,13 +101,13 @@ def create_app() -> FastAPI:
             name="assets",
         )
 
-        @app.get("/{duong_dan:path}", include_in_schema=False)
-        async def spa(duong_dan: str) -> FileResponse:
+        @app.get("/{path:path}", include_in_schema=False)
+        async def spa(path: str) -> FileResponse:
             # React Router dùng client-side routing: mọi đường dẫn không phải
             # /api và không phải file tĩnh đều trả về index.html.
-            tep = static_dir / duong_dan
-            if duong_dan and tep.is_file():
-                return FileResponse(tep)
+            file_path = static_dir / path
+            if path and file_path.is_file():
+                return FileResponse(file_path)
             return FileResponse(static_dir / "index.html")
 
         log.info("Đang phục vụ frontend từ %s", static_dir)

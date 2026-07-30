@@ -23,83 +23,83 @@ TZ_VN = ZoneInfo("Asia/Ho_Chi_Minh")
 
 
 @dataclass(frozen=True)
-class HanMuc:
-    da_dung: int
-    gioi_han: int
-    con_lai: int
-    reset_luc: datetime  # thời điểm hạn mức làm mới, theo UTC
-    het_han_muc: bool
+class QuotaStatus:
+    used: int
+    limit: int
+    remaining: int
+    reset_at: datetime  # thời điểm hạn mức làm mới, theo UTC
+    exhausted: bool
     # True nếu đang dùng mặc định hệ thống, False nếu admin đã đặt riêng.
-    theo_mac_dinh: bool
+    is_default: bool
 
     @property
-    def giay_toi_khi_reset(self) -> int:
-        return max(0, int((self.reset_luc - datetime.now(UTC)).total_seconds()))
+    def seconds_until_reset(self) -> int:
+        return max(0, int((self.reset_at - datetime.now(UTC)).total_seconds()))
 
 
-def gioi_han_cua(user: User) -> int:
+def limit_for(user: User) -> int:
     """Hạn mức áp dụng cho một người: riêng nếu có, không thì lấy mặc định."""
     if user.daily_limit is None:
         return settings.MAX_READINGS_PER_DAY
     return max(0, user.daily_limit)
 
 
-def _dau_ngay_vn() -> tuple[datetime, datetime]:
+def _start_of_day_vn() -> tuple[datetime, datetime]:
     """Trả (mốc 00:00 hôm nay, mốc 00:00 ngày mai) — đều quy về UTC."""
-    bay_gio_vn = datetime.now(TZ_VN)
-    dau_ngay = bay_gio_vn.replace(hour=0, minute=0, second=0, microsecond=0)
-    return dau_ngay.astimezone(UTC), (dau_ngay + timedelta(days=1)).astimezone(UTC)
+    now_vn = datetime.now(TZ_VN)
+    start_of_day = now_vn.replace(hour=0, minute=0, second=0, microsecond=0)
+    return start_of_day.astimezone(UTC), (start_of_day + timedelta(days=1)).astimezone(UTC)
 
 
-async def lay_han_muc(session: AsyncSession, user: User) -> HanMuc:
-    tu, den = _dau_ngay_vn()
-    da_dung = (
+async def get_quota_status(session: AsyncSession, user: User) -> QuotaStatus:
+    start, end = _start_of_day_vn()
+    used = (
         await session.execute(
             select(func.count())
             .select_from(Reading)
-            .where(Reading.user_id == user.id, Reading.created_at >= tu)
+            .where(Reading.user_id == user.id, Reading.created_at >= start)
         )
     ).scalar_one() or 0
 
-    gioi_han = gioi_han_cua(user)
-    return HanMuc(
-        da_dung=da_dung,
-        gioi_han=gioi_han,
-        con_lai=max(0, gioi_han - da_dung),
-        reset_luc=den,
-        het_han_muc=da_dung >= gioi_han,
-        theo_mac_dinh=user.daily_limit is None,
+    limit = limit_for(user)
+    return QuotaStatus(
+        used=used,
+        limit=limit,
+        remaining=max(0, limit - used),
+        reset_at=end,
+        exhausted=used >= limit,
+        is_default=user.daily_limit is None,
     )
 
 
-def thong_diep_het_han_muc(hm: HanMuc) -> str:
+def quota_exhausted_message(quota: QuotaStatus) -> str:
     """Lời nhắn khi hết lượt — giữ đúng giọng của app, không cộc lốc."""
-    if hm.gioi_han == 0:
+    if quota.limit == 0:
         return (
             "Tài khoản của bạn hiện chưa được mở quyền bốc bài. "
             "Hãy liên hệ người quản lý hệ thống nhé."
         )
 
-    gio_vn = hm.reset_luc.astimezone(TZ_VN)
-    con = hm.giay_toi_khi_reset
-    if con < 3600:
-        khi_nao = f"khoảng {max(1, con // 60)} phút nữa"
-    elif con < 6 * 3600:
-        khi_nao = f"khoảng {con // 3600} giờ nữa"
+    reset_local_time = quota.reset_at.astimezone(TZ_VN)
+    seconds_left = quota.seconds_until_reset
+    if seconds_left < 3600:
+        when_text = f"khoảng {max(1, seconds_left // 60)} phút nữa"
+    elif seconds_left < 6 * 3600:
+        when_text = f"khoảng {seconds_left // 3600} giờ nữa"
     else:
-        khi_nao = f"{gio_vn:%H:%M} ngày mai"
+        when_text = f"{reset_local_time:%H:%M} ngày mai"
 
     return (
-        f"Hôm nay bạn đã xem {hm.gioi_han} lượt rồi. "
+        f"Hôm nay bạn đã xem {quota.limit} lượt rồi. "
         "Bài đọc cần thời gian để lắng xuống mới thành câu trả lời — "
-        f"hạn mức sẽ làm mới lúc {khi_nao}."
+        f"hạn mức sẽ làm mới lúc {when_text}."
     )
 
 
-def headers(hm: HanMuc) -> dict[str, str]:
+def headers(quota: QuotaStatus) -> dict[str, str]:
     """Header chuẩn để client tự biết mình còn bao nhiêu lượt."""
     return {
-        "X-RateLimit-Limit": str(hm.gioi_han),
-        "X-RateLimit-Remaining": str(hm.con_lai),
-        "X-RateLimit-Reset": str(int(hm.reset_luc.timestamp())),
+        "X-RateLimit-Limit": str(quota.limit),
+        "X-RateLimit-Remaining": str(quota.remaining),
+        "X-RateLimit-Reset": str(int(quota.reset_at.timestamp())),
     }

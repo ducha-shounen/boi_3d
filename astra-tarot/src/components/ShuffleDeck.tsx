@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { makeBackMaterial } from '../lib/textures'
 import { makeBodyGeometry, makeFaceGeometry, CARD_D } from '../lib/cardGeometry'
 import { pickMoves, ALL_MOVES } from '../lib/shuffleMoves'
-import { heSoLerp } from '../lib/nhipDong'
+import { lerpFactor } from '../lib/easing'
 import { SHUFFLE_MS } from '../lib/api'
 
 const DECK_N = 40
@@ -12,14 +12,13 @@ const DECK_SCALE = 0.52
 const STACK_GAP_Z = 0.012
 const GAP = 0.32 // khoảng nghỉ giữa hai thao tác (cả bộ về chồng gọn)
 
-// Số thao tác mỗi lượt. Ba chứ không phải bốn: bốn thao tác dài 2.4–3.0s cộng
-// khoảng nghỉ ra thành 11.8–14.2 giây, trong khi RitualPage trao bài ở đúng
-// SHUFFLE_MS = 8.5s — nghĩa là thao tác thứ ba LUÔN bị cắt ngang giữa chừng.
-const SO_THAO_TAC = 3
+// Ba chứ không phải bốn: bốn thao tác dài 11.8–14.2s, vượt SHUFFLE_MS = 8.5s
+// nên thao tác cuối luôn bị cắt ngang.
+const MOVE_COUNT = 3
 
 // Ngón tay xê dịch quá ngần này (px) thì coi là đang xoay camera chứ không phải
 // chạm vào bộ bài.
-const NGUONG_CHAM = 8
+const TAP_THRESHOLD_PX = 8
 
 
 export function ShuffleDeck({
@@ -47,7 +46,7 @@ export function ShuffleDeck({
   const doneRef = useRef(false)
   const retreatRef = useRef(0)
   const activeSegRef = useRef<number>(-2)
-  const diemCham = useRef<{ x: number; y: number } | null>(null)
+  const touchPoint = useRef<{ x: number; y: number } | null>(null)
 
   const { bodyGeo, faceGeo, bodyMat, backMat } = useMemo(() => {
     const backMat = makeBackMaterial()
@@ -80,21 +79,16 @@ export function ShuffleDeck({
     [bodyGeo, faceGeo, bodyMat, backMat],
   )
 
-  // Vũ đạo cho lượt xáo hiện tại: rút vài thao tác, xếp thành mốc thời gian,
-  // rồi CO GIÃN cả mốc lẫn thời lượng cho vừa đúng SHUFFLE_MS.
+  // Rút vài thao tác rồi CO GIÃN cả mốc lẫn thời lượng cho vừa đúng SHUFFLE_MS.
+  // Không neo thì tổng thời lượng mỗi lượt một khác và mốc trao bài rơi vào lúc
+  // bộ bài đang văng rộng nhất — 40 lá đảo chiều đột ngột, mắt đọc ra thành giật.
   //
-  // Mỗi thao tác dài ngắn khác nhau và được rút ngẫu nhiên, nên nếu để nguyên
-  // thì tổng thời lượng mỗi lượt một khác — chẳng liên quan gì tới lúc
-  // RitualPage trao bài. Hệ quả ở bản trước: đúng giây thứ 8.5 bộ bài đang văng
-  // rộng nhất thì `playing` tắt, 40 lá đảo chiều lao về chồng gọn trong khi cả
-  // nhóm đang bay lên — vận tốc gãy khúc, mắt đọc ra thành giật.
-  //
-  // Neo tổng vào SHUFFLE_MS thì đoạn nghỉ cuối (GAP + 0.4, co lại còn ~0.6s)
-  // rơi đúng vào lúc trao bài: bộ bài đã gọn và đứng yên, rồi mới bay ra. Đoạn
+  // Neo vào SHUFFLE_MS thì đoạn nghỉ cuối rơi đúng lúc trao bài: bộ bài đã gọn
+  // và đứng yên rồi mới bay ra. Đoạn
   // nghỉ đó cũng là biên an toàn cho vài khung hình lệch giữa hai đồng hồ —
   // clock của R3F và setTimeout trong RitualPage không khởi động cùng lúc.
   const seq = useMemo(() => {
-    const moves = pickMoves(SO_THAO_TAC)
+    const moves = pickMoves(MOVE_COUNT)
     let cursor = 0.5 // giữ chồng gọn một nhịp trước khi vào
     const segs = moves.map((m) => {
       const t0 = cursor
@@ -103,17 +97,17 @@ export function ShuffleDeck({
       return { t0, t1, dur: m.dur, fn: m.fn, label: m.label }
     })
 
-    const tho = cursor + 0.4
-    const dich = SHUFFLE_MS / 1000
-    const heSo = dich / tho // ~0.78–0.94: nhanh hơn một chút, vẫn đọc được động tác
+    const rawTotal = cursor + 0.4
+    const targetTotal = SHUFFLE_MS / 1000
+    const scaleFactor = targetTotal / rawTotal // ~0.78–0.94: nhanh hơn một chút, vẫn đọc được động tác
     return {
       segs: segs.map((s) => ({
         ...s,
-        t0: s.t0 * heSo,
-        t1: s.t1 * heSo,
-        dur: s.dur * heSo,
+        t0: s.t0 * scaleFactor,
+        t1: s.t1 * scaleFactor,
+        dur: s.dur * scaleFactor,
       })),
-      total: dich,
+      total: targetTotal,
     }
   }, [runId])
 
@@ -188,7 +182,7 @@ export function ShuffleDeck({
         c.rotation.set(d.rot[0], d.rot[1], d.rot[2])
       } else {
         // về chồng gọn (mượt khi nhàn rỗi / giữa hai thao tác)
-        const k = playing ? 1 : heSoLerp(delta, 6)
+        const k = playing ? 1 : lerpFactor(delta, 6)
         c.position.x += (0 - c.position.x) * k
         c.position.y += (0 - c.position.y) * k
         c.position.z += (sz - c.position.z) * k
@@ -205,7 +199,7 @@ export function ShuffleDeck({
     }
 
     // rút bộ bài về góc trên khi đã trao bài
-    retreatRef.current += ((retreat ? 1 : 0) - retreatRef.current) * heSoLerp(delta, 4)
+    retreatRef.current += ((retreat ? 1 : 0) - retreatRef.current) * lerpFactor(delta, 4)
     const r = retreatRef.current
     if (deckRef.current) {
       // ở home (idle): rung rinh mạnh hơn để mời gọi chạm vào
@@ -235,16 +229,16 @@ export function ShuffleDeck({
       onPointerDown={
         idle && onPick
           ? (e) => {
-              diemCham.current = { x: e.clientX, y: e.clientY }
+              touchPoint.current = { x: e.clientX, y: e.clientY }
             }
           : undefined
       }
       onClick={
         idle && onPick
           ? (e) => {
-              const d = diemCham.current
-              diemCham.current = null
-              if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > NGUONG_CHAM) {
+              const d = touchPoint.current
+              touchPoint.current = null
+              if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > TAP_THRESHOLD_PX) {
                 return // đây là kéo xoay, không phải chạm
               }
               e.stopPropagation()

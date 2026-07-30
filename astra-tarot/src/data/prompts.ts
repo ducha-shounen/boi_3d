@@ -46,10 +46,9 @@ export const NEGATIVE =
   'intricate background, text, letters, typography, watermark, signature, ' +
   'low quality, blurry, deformed'
 
-// BƯỚC 1: sinh MỘT ảnh này trước, chọn kỹ, dùng làm ảnh tham chiếu cho cả 78 lá.
-// Chủ thể cố tình PHI NHÂN DẠNG: style-ref chỉ để khoá bảng màu / chất nét / độ
-// tiết chế / độ tối của rìa. Nếu style-ref có nhân vật, Gemini hay lôi hình bóng
-// người đó sang các lá khác (nhiễm chủ thể) dù prompt tả chủ thể hoàn toàn khác.
+// BƯỚC 1: sinh MỘT ảnh này trước, dùng làm ảnh tham chiếu cho cả 78 lá.
+// Chủ thể cố tình PHI NHÂN DẠNG: style-ref có nhân vật thì Gemini hay lôi hình
+// bóng người đó sang các lá khác, dù prompt tả chủ thể hoàn toàn khác.
 export const STYLE_REF_PROMPT = `Generate a full-bleed vertical illustration for a cosmic mystical deck.
 
 ${RULES}

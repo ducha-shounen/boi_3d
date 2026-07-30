@@ -3,75 +3,70 @@
 // Không có tự đăng ký, nên đây là con đường duy nhất để có tài khoản mới.
 
 import { useEffect, useState, type FormEvent } from 'react'
+import { formatDateTimeShort } from '../lib/format'
 import {
-  layDanhSachUser,
-  layThongKe,
-  resetMatKhau,
-  suaUser,
-  taoUser,
-  type ThongKe,
+  listUsers,
+  getStats,
+  resetPassword,
+  updateUser,
+  createUser,
+  type Stats,
   type UserAdmin,
 } from '../lib/api'
 
-const NGAY = new Intl.DateTimeFormat('vi-VN', {
-  dateStyle: 'short',
-  timeStyle: 'short',
-  timeZone: 'Asia/Ho_Chi_Minh',
-})
-
 export function AdminPage() {
   const [users, setUsers] = useState<UserAdmin[]>([])
-  const [tk, setTk] = useState<ThongKe | null>(null)
-  const [ten, setTen] = useState('')
-  const [hienThi, setHienThi] = useState('')
-  const [matKhauMoi, setMatKhauMoi] = useState<{ u: string; p: string } | null>(null)
-  const [loi, setLoi] = useState<string | null>(null)
+  const [stats, setStats] = useState<Stats | null>(null)
+  const [username, setUsername] = useState('')
+  const [displayName, setDisplayName] = useState('')
+  const [newPassword, setNewPassword] = useState<{ u: string; p: string } | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
-  const nap = async () => {
-    const [u, t] = await Promise.all([layDanhSachUser(), layThongKe()])
+  const load = async () => {
+    const [u, t] = await Promise.all([listUsers(), getStats()])
     setUsers(u)
-    setTk(t)
+    setStats(t)
   }
 
   useEffect(() => {
-    void nap()
+    void load()
   }, [])
 
-  const them = async (e: FormEvent) => {
+  const handleCreate = async (e: FormEvent) => {
     e.preventDefault()
-    setLoi(null)
+    setError(null)
     try {
-      const kq = await taoUser({
-        username: ten.trim(),
-        display_name: hienThi.trim() || undefined,
+      const result = await createUser({
+        username: username.trim(),
+        display_name: displayName.trim() || undefined,
       })
-      setMatKhauMoi({ u: kq.user.username, p: kq.password })
-      setTen('')
-      setHienThi('')
-      await nap()
+      setNewPassword({ u: result.user.username, p: result.password })
+      setUsername('')
+      setDisplayName('')
+      await load()
     } catch (err) {
-      setLoi(err instanceof Error ? err.message : 'Không tạo được tài khoản.')
+      setError(err instanceof Error ? err.message : 'Không tạo được tài khoản.')
     }
   }
 
-  const doiKhoa = async (u: UserAdmin) => {
-    await suaUser(u.id, { is_active: !u.is_active })
-    await nap()
+  const toggleLock = async (u: UserAdmin) => {
+    await updateUser(u.id, { is_active: !u.is_active })
+    await load()
   }
 
-  const datLai = async (u: UserAdmin) => {
+  const resetPwd = async (u: UserAdmin) => {
     if (!confirm(`Đặt lại mật khẩu cho “${u.username}”?`)) return
-    const kq = await resetMatKhau(u.id)
-    setMatKhauMoi({ u: kq.user.username, p: kq.password })
-    await nap()
+    const result = await resetPassword(u.id)
+    setNewPassword({ u: result.user.username, p: result.password })
+    await load()
   }
 
   // -1 là quy ước "quay về mặc định hệ thống"; 0 nghĩa là khoá bốc bài.
-  const doiHanMuc = async (u: UserAdmin, gt: string) => {
-    const so = gt.trim() === '' ? -1 : Number(gt)
-    if (Number.isNaN(so) || so < -1 || so > 200) return
-    await suaUser(u.id, { daily_limit: so })
-    await nap()
+  const updateDailyLimit = async (u: UserAdmin, gt: string) => {
+    const parsed = gt.trim() === '' ? -1 : Number(gt)
+    if (Number.isNaN(parsed) || parsed < -1 || parsed > 200) return
+    await updateUser(u.id, { daily_limit: parsed })
+    await load()
   }
 
   return (
@@ -79,66 +74,66 @@ export function AdminPage() {
       <div className='trang-trong trang-rong'>
         <h1 className='trang-tieu-de'>Quản trị</h1>
 
-        {tk && (
+        {stats && (
           <div className='tk-luoi'>
             <div className='tk-o'>
-              <div className='tk-so'>{tk.tong_luot}</div>
+              <div className='tk-so'>{stats.total_readings}</div>
               <div className='tk-nhan'>lượt xem bài</div>
             </div>
             <div className='tk-o'>
-              <div className='tk-so'>{tk.tong_user}</div>
+              <div className='tk-so'>{stats.total_users}</div>
               <div className='tk-nhan'>tài khoản</div>
             </div>
             <div className='tk-o'>
-              <div className='tk-so'>{tk.token.ti_le_cache_hit}%</div>
+              <div className='tk-so'>{stats.token.cache_hit_rate}%</div>
               <div className='tk-nhan'>cache-hit prompt</div>
             </div>
             <div className='tk-o'>
-              <div className='tk-so'>${tk.chi_phi_usd_uoc_tinh.toFixed(3)}</div>
+              <div className='tk-so'>${stats.estimated_cost_usd.toFixed(3)}</div>
               <div className='tk-nhan'>
-                chi phí (~${tk.chi_phi_moi_luot_usd.toFixed(5)}/lượt)
+                chi phí (~${stats.cost_per_reading_usd.toFixed(5)}/lượt)
               </div>
             </div>
           </div>
         )}
 
-        {tk && tk.top_la.length > 0 && (
+        {stats && stats.top_cards.length > 0 && (
           <p className='ghi-chu'>
             Lá hay ra nhất:{' '}
-            {tk.top_la.slice(0, 6).map((l) => `${l.name} (${l.n})`).join(' · ')}
+            {stats.top_cards.slice(0, 6).map((l) => `${l.name} (${l.count})`).join(' · ')}
           </p>
         )}
 
         <h2 className='trang-tieu-de-phu'>Tạo tài khoản</h2>
-        <form className='qt-form' onSubmit={them}>
+        <form className='qt-form' onSubmit={handleCreate}>
           <input
             className='auth-input'
             placeholder='tên đăng nhập'
-            value={ten}
-            onChange={(e) => setTen(e.target.value)}
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
             required
           />
           <input
             className='auth-input'
             placeholder='tên hiển thị (tuỳ chọn)'
-            value={hienThi}
-            onChange={(e) => setHienThi(e.target.value)}
+            value={displayName}
+            onChange={(e) => setDisplayName(e.target.value)}
           />
-          <button className='auth-cta nut-vua' type='submit' disabled={!ten.trim()}>
+          <button className='auth-cta nut-vua' type='submit' disabled={!username.trim()}>
             Tạo
           </button>
         </form>
-        {loi && <div className='auth-loi'>{loi}</div>}
+        {error && <div className='auth-loi'>{error}</div>}
 
-        {matKhauMoi && (
+        {newPassword && (
           <div className='qt-mat-khau'>
-            Mật khẩu tạm cho <strong>{matKhauMoi.u}</strong>:{' '}
-            <code>{matKhauMoi.p}</code>
+            Mật khẩu tạm cho <strong>{newPassword.u}</strong>:{' '}
+            <code>{newPassword.p}</code>
             <div className='ghi-chu'>
               Chỉ hiện một lần — hệ thống không lưu bản gốc. Người dùng sẽ bị ép
               đổi ở lần đăng nhập đầu.
             </div>
-            <button className='nut-vua' onClick={() => setMatKhauMoi(null)}>
+            <button className='nut-vua' onClick={() => setNewPassword(null)}>
               Đã ghi lại
             </button>
           </div>
@@ -173,20 +168,20 @@ export function AdminPage() {
                       min={0}
                       max={200}
                       defaultValue={u.daily_limit ?? ''}
-                      placeholder={`${u.gioi_han_hieu_luc}`}
+                      placeholder={`${u.effective_daily_limit}`}
                       title='Bỏ trống = dùng mặc định hệ thống · 0 = khoá bốc bài'
                       onBlur={(e) => {
-                        const cu = u.daily_limit === null ? '' : String(u.daily_limit)
-                        if (e.target.value !== cu) void doiHanMuc(u, e.target.value)
+                        const current = u.daily_limit === null ? '' : String(u.daily_limit)
+                        if (e.target.value !== current) void updateDailyLimit(u, e.target.value)
                       }}
                     />
                     <span className='qt-da-dung'>
-                      dùng {u.da_dung_hom_nay}/{u.gioi_han_hieu_luc}
+                      dùng {u.used_today}/{u.effective_daily_limit}
                       {u.daily_limit === null && <em> · mặc định</em>}
                     </span>
                   </td>
                   <td>
-                    {u.last_login_at ? NGAY.format(new Date(u.last_login_at)) : '—'}
+                    {u.last_login_at ? formatDateTimeShort(u.last_login_at) : '—'}
                   </td>
                   <td>
                     {!u.is_active
@@ -196,10 +191,10 @@ export function AdminPage() {
                         : 'Hoạt động'}
                   </td>
                   <td className='qt-nut'>
-                    <button onClick={() => void doiKhoa(u)}>
+                    <button onClick={() => void toggleLock(u)}>
                       {u.is_active ? 'Khoá' : 'Mở'}
                     </button>
-                    <button onClick={() => void datLai(u)}>Đặt lại MK</button>
+                    <button onClick={() => void resetPwd(u)}>Đặt lại MK</button>
                   </td>
                 </tr>
               ))}

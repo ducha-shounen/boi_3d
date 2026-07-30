@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
 import { TarotCard } from './TarotCard'
-import { heSoLerp } from '../lib/nhipDong'
+import { lerpFactor } from '../lib/easing'
 import type { Card } from '../data/cards'
 
 const DEAL_DUR = 0.7
@@ -42,7 +42,7 @@ export function DrawnCard({
     const p = raw < 0 ? 0 : raw > 1 ? 1 : raw
 
     if (p < 1) {
-      // --- Pha trao bài: bay theo vòng cung từ bộ bài ra chỗ của mình ---
+      // Pha trao bài: bay theo vòng cung từ bộ bài ra chỗ của mình
       const e = p * p * (3 - 2 * p) // smoothstep
       const x = SRC[0] + (slot[0] - SRC[0]) * e
       const y = SRC[1] + (slot[1] - SRC[1]) * e + Math.sin(p * Math.PI) * 0.6
@@ -53,7 +53,7 @@ export function DrawnCard({
     } else {
       // --- Đã đáp: bám theo đích. Lerp chứ không gán cứng, để khi người dùng
       // vuốt đổi lá tiêu điểm thì ba lá TRƯỜN sang chỗ mới thay vì nhảy giật.
-      const k = heSoLerp(delta, TOC_DO_DOI_CHO)
+      const k = lerpFactor(delta, TOC_DO_DOI_CHO)
       g.current.position.x += (slot[0] - g.current.position.x) * k
       g.current.position.y += (slot[1] - g.current.position.y) * k
       g.current.position.z += (slot[2] - g.current.position.z) * k
@@ -64,7 +64,7 @@ export function DrawnCard({
 
     // lật bốc bài: wrapper xoay từ π (úp) về 0 (ngửa)
     const targetY = revealed ? 0 : Math.PI
-    g.current.rotation.y += (targetY - g.current.rotation.y) * heSoLerp(delta, 7)
+    g.current.rotation.y += (targetY - g.current.rotation.y) * lerpFactor(delta, 7)
 
     if (!landed.current && p >= 1) {
       landed.current = true

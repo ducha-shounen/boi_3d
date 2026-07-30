@@ -4,26 +4,26 @@
 // sẵn bên dưới mạch cuộn, và nút này là lời mời đi xuống đó. Ẩn ngay khi người
 // dùng bắt đầu cuộn, để không che nội dung.
 
-export function NutMoGiaiNghia({
-  hien,
-  dangCho,
-  onMo,
+export function OpenReadingButton({
+  visible,
+  pending,
+  onOpen,
 }: {
-  hien: boolean
+  visible: boolean
   /** Luận giải chưa xong thì đổi chữ, đừng để người dùng mở ra thấy trống. */
-  dangCho: boolean
-  onMo: () => void
+  pending: boolean
+  onOpen: () => void
 }) {
-  if (!hien) return null
+  if (!visible) return null
 
   return (
     <button
       className='nut-mo-giai'
-      onClick={onMo}
+      onClick={onOpen}
       aria-label='Xem luận giải chi tiết'
     >
       <span className='nut-mo-chu'>
-        {dangCho ? 'Vũ trụ đang đọc…' : 'Luận giải chi tiết'}
+        {pending ? 'Vũ trụ đang đọc…' : 'Luận giải chi tiết'}
       </span>
       {/* Ba mũi tên chồng nhau, chạy so le xuống dưới. */}
       <span className='nut-mo-mui-ten' aria-hidden='true'>

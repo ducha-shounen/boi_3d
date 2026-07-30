@@ -11,15 +11,16 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Any
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import context as ctx
-from app.ai.deepseek import LoiDeepSeek, chat_khong_stream, stream_chat
+from app.ai.deepseek import DeepSeekError, chat_non_stream, stream_chat
 from app.models.message import (
     PHASE_CHAT,
-    PHASE_KHAI_MO,
-    PHASE_LUAN_GIAI,
+    PHASE_OPENING,
+    PHASE_INTERPRETATION,
     Message,
 )
 from app.models.reading import STATUS_OPENED, STATUS_READ, Reading
@@ -28,14 +29,31 @@ from app.settings import settings
 from app.tarot import guardrails
 
 
-async def lay_messages(session: AsyncSession, reading_id: uuid.UUID) -> list[Message]:
+async def get_owned_reading(
+    session: AsyncSession, reading_id: uuid.UUID, user, *, allow_admin: bool = False
+) -> Reading:
+    """Lấy lượt xem bài, 404 nếu không có hoặc không thuộc về người gọi.
+
+    Trả 404 (không phải 403) cho lượt của người khác là cố ý: 403 sẽ xác nhận
+    rằng id đó có tồn tại.
+    """
+    reading = await session.get(Reading, reading_id)
+    owned = reading is not None and (
+        reading.user_id == user.id or (allow_admin and user.is_admin)
+    )
+    if not owned:
+        raise HTTPException(status_code=404, detail="Không tìm thấy lượt xem bài.")
+    return reading
+
+
+async def get_messages(session: AsyncSession, reading_id: uuid.UUID) -> list[Message]:
     res = await session.execute(
         select(Message).where(Message.reading_id == reading_id).order_by(Message.seq)
     )
     return list(res.scalars().all())
 
 
-def lich_su_cho_model(messages: list[Message]) -> list[tuple[str, str]]:
+def history_for_model(messages: list[Message]) -> list[tuple[str, str]]:
     """Chuyển bản ghi DB thành (role, content) — GỒM CẢ khối nhiệm vụ ẩn.
 
     Giữ nguyên cả phần visible=False mới replay đúng được ngữ cảnh model đã
@@ -44,7 +62,7 @@ def lich_su_cho_model(messages: list[Message]) -> list[tuple[str, str]]:
     return [(m.role, m.content) for m in messages]
 
 
-async def tim_tra_loi_da_co(
+async def find_existing_answer(
     session: AsyncSession, reading_id: uuid.UUID, phase: str
 ) -> Message | None:
     """Tìm câu trả lời của model cho một pha — nền tảng của tính idempotent."""
@@ -60,68 +78,66 @@ async def tim_tra_loi_da_co(
     return res.scalars().first()
 
 
-async def _seq_tiep(session: AsyncSession, reading_id: uuid.UUID) -> int:
-    msgs = await lay_messages(session, reading_id)
+async def _next_seq(session: AsyncSession, reading_id: uuid.UUID) -> int:
+    msgs = await get_messages(session, reading_id)
     return (msgs[-1].seq + 1) if msgs else 0
 
 
-def _tham_so(reading: Reading, phase: str) -> dict[str, Any]:
-    bo = registry.lay_bo_prompt(reading.prompt_version)
-    ts = dict(bo.tham_so[phase])
-    if phase == PHASE_LUAN_GIAI:
-        ts["model"] = settings.DEEPSEEK_MODEL_LUAN_GIAI
+def _params_for_phase(reading: Reading, phase: str) -> dict[str, Any]:
+    prompt_bundle = registry.get_prompt_bundle(reading.prompt_version)
+    params = dict(prompt_bundle.params[phase])
+    if phase == PHASE_INTERPRETATION:
+        params["model"] = settings.DEEPSEEK_MODEL_INTERPRETATION
         # Bật suy nghĩ cho luận giải: lúc đó người dùng đang đọc phần khai mở
         # nên vài giây chờ là đẹp. Khai mở và chat thì TẮT vì phải chảy chữ ngay.
-        ts["thinking"] = bool(ts.get("thinking")) and settings.DEEPSEEK_THINKING_LUAN_GIAI
+        params["thinking"] = bool(params.get("thinking")) and settings.DEEPSEEK_THINKING_INTERPRETATION
     else:
-        ts["model"] = settings.DEEPSEEK_MODEL
-        ts["thinking"] = False
-    return ts
+        params["model"] = settings.DEEPSEEK_MODEL
+        params["thinking"] = False
+    return params
 
 
-async def chuan_bi(
+async def prepare(
     session: AsyncSession,
     reading: Reading,
     phase: str,
-    cau_hoi_tiep: str | None = None,
+    follow_up_question: str | None = None,
 ) -> tuple[list[dict[str, str]], str, dict[str, Any]]:
     """Dựng messages + khối nhiệm vụ + tham số model cho một pha."""
-    _, co, khoi = guardrails.kiem_tra(cau_hoi_tiep or reading.question)
+    _, flags, guardrail_blocks = guardrails.check(follow_up_question or reading.question)
 
-    if co:
-        cu = dict(reading.flags or {})
-        cu["sensitive"] = sorted(set(cu.get("sensitive", [])) | set(co))
-        reading.flags = cu
+    if flags:
+        reading.add_flags("sensitive", flags)
         session.add(reading)
 
-    msgs = await lay_messages(session, reading.id)
-    messages, nhiem_vu = ctx.dung_messages(
+    msgs = await get_messages(session, reading.id)
+    messages, task_block = ctx.build_messages(
         reading,
         phase=phase,
-        lich_su=lich_su_cho_model(msgs),
-        khoi_rao_chan=khoi,
-        cau_hoi_tiep=cau_hoi_tiep,
+        history=history_for_model(msgs),
+        guardrail_blocks=guardrail_blocks,
+        follow_up_question=follow_up_question,
     )
-    return messages, nhiem_vu, _tham_so(reading, phase)
+    return messages, task_block, _params_for_phase(reading, phase)
 
 
-async def ghi_lai(
+async def record_answer(
     session: AsyncSession,
     reading: Reading,
     *,
     phase: str,
-    noi_dung_nhiem_vu: str,
-    tra_loi: str,
+    task_block_content: str,
+    answer_text: str,
     model: str,
     finish_reason: str | None,
     usage: dict[str, Any],
     latency_ms: int,
-    hien_thi_nhiem_vu: bool = False,
-    van_ban_hien_thi: str | None = None,
+    show_task_block: bool = False,
+    display_text: str | None = None,
 ) -> Message:
     """Lưu cặp (chỉ dẫn nhiệm vụ, câu trả lời) vào cuộc hội thoại."""
-    seq = await _seq_tiep(session, reading.id)
-    bo = registry.lay_bo_prompt(reading.prompt_version)
+    seq = await _next_seq(session, reading.id)
+    prompt_bundle = registry.get_prompt_bundle(reading.prompt_version)
 
     session.add(
         Message(
@@ -132,85 +148,83 @@ async def ghi_lai(
             # LUÔN lưu đúng chuỗi model đã nhận. Nếu lưu câu hỏi thô thay vì
             # template đã render thì lần gọi sau replay sẽ lệch byte và mất
             # sạch prefix cache — thứ mà cả kiến trúc này sinh ra để giữ.
-            content=noi_dung_nhiem_vu,
+            content=task_block_content,
             # Bản cho người đọc (pha chat = câu người dùng gõ).
-            display_text=van_ban_hien_thi,
+            display_text=display_text,
             # Khối nhiệm vụ khai mở/luận giải là chỉ dẫn nội bộ → ẩn khỏi UI.
             # Riêng câu hỏi tiếp của người dùng thì phải hiện.
-            visible=hien_thi_nhiem_vu,
+            visible=show_task_block,
         )
     )
-    tin = Message(
+    message = Message(
         reading_id=reading.id,
         seq=seq + 1,
         role="assistant",
         phase=phase,
-        content=tra_loi,
+        content=answer_text,
         visible=True,
         model=model,
         finish_reason=finish_reason,
         usage=usage,
         latency_ms=latency_ms,
     )
-    session.add(tin)
+    session.add(message)
 
     # Cộng dồn token của cả lượt để trang quản trị thống kê được.
-    tong = dict(reading.token_usage or {})
+    totals = dict(reading.token_usage or {})
     for k, v in usage.items():
         if isinstance(v, int):
-            tong[k] = tong.get(k, 0) + v
-    reading.token_usage = tong
+            totals[k] = totals.get(k, 0) + v
+    reading.token_usage = totals
     reading.model = model
-    reading.prompt_hash = bo.prompt_hash
+    reading.prompt_hash = prompt_bundle.prompt_hash
 
-    if phase == PHASE_KHAI_MO:
+    if phase == PHASE_OPENING:
         reading.status = STATUS_OPENED
-    elif phase == PHASE_LUAN_GIAI:
+    elif phase == PHASE_INTERPRETATION:
         reading.status = STATUS_READ
 
-    vi_pham = guardrails.hau_kiem(tra_loi)
-    if vi_pham:
-        cu = dict(reading.flags or {})
-        cu["post_check"] = sorted(set(cu.get("post_check", [])) | set(vi_pham))
-        reading.flags = cu
+    violations = guardrails.post_check(answer_text)
+    if violations:
+        reading.add_flags("post_check", violations)
 
     session.add(reading)
     await session.commit()
-    await session.refresh(tin)
-    return tin
+    await session.refresh(message)
+    return message
 
 
-async def sinh_khong_stream(
+async def generate_non_stream(
     session: AsyncSession,
     reading: Reading,
     phase: str,
-    cau_hoi_tiep: str | None = None,
+    follow_up_question: str | None = None,
 ) -> Message:
     """Đường dự phòng khi client không dùng được SSE."""
-    if phase in (PHASE_KHAI_MO, PHASE_LUAN_GIAI):
-        da_co = await tim_tra_loi_da_co(session, reading.id, phase)
-        if da_co is not None:
-            return da_co
+    if phase in (PHASE_OPENING, PHASE_INTERPRETATION):
+        existing = await find_existing_answer(session, reading.id, phase)
+        if existing is not None:
+            return existing
 
-    messages, nhiem_vu, ts = await chuan_bi(session, reading, phase, cau_hoi_tiep)
+    messages, task_block, params = await prepare(session, reading, phase, follow_up_question)
     t0 = time.monotonic()
-    kq = await chat_khong_stream(
+    result = await chat_non_stream(
         messages,
-        model=ts["model"],
-        max_tokens=ts["max_tokens"],
-        temperature=ts["temperature"],
-        thinking=ts["thinking"],
+        model=params["model"],
+        max_tokens=params["max_tokens"],
+        temperature=params["temperature"],
+        thinking=params["thinking"],
     )
-    return await ghi_lai(
+    return await record_answer(
         session,
         reading,
         phase=phase,
-        noi_dung_nhiem_vu=nhiem_vu,
-        tra_loi=kq.van_ban,
-        model=kq.model,
-        finish_reason=kq.finish_reason,
-        usage=kq.usage,
+        task_block_content=task_block,
+        answer_text=result.text,
+        model=result.model,
+        finish_reason=result.finish_reason,
+        usage=result.usage,
         latency_ms=int((time.monotonic() - t0) * 1000),
-        hien_thi_nhiem_vu=phase == PHASE_CHAT,
-        van_ban_hien_thi=cau_hoi_tiep if phase == PHASE_CHAT else None,
+        show_task_block=phase == PHASE_CHAT,
+        display_text=follow_up_question if phase == PHASE_CHAT else None,
     )

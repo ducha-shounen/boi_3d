@@ -20,16 +20,16 @@ import unicodedata
 #   "om"   → "ôm" đụng "ốm"
 #   "vo"   → "vô"/"võ" đụng "vợ"
 # Quy tắc: từ một âm tiết hầu như luôn nguy hiểm — hãy dùng cụm hai âm tiết.
-TU_KHOA: list[tuple[str, tuple[str, ...]]] = [
+INTENT_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
     (
-        "suc-khoe",
+        "health",
         (
             "suc khoe", "benh", "bi om", "di kham", "thuoc men", "uong thuoc",
             "mat ngu", "stress", "tram cam", "co the", "ung thu", "dau om",
         ),
     ),
     (
-        "tinh-cam",
+        "relationship",
         (
             "tinh cam", "tinh yeu", "nguoi yeu", "ban trai", "ban gai", "chong",
             "hen ho", "thich nguoi", "chia tay", "quay lai", "dam cuoi", "hon nhan",
@@ -37,7 +37,7 @@ TU_KHOA: list[tuple[str, tuple[str, ...]]] = [
         ),
     ),
     (
-        "tai-chinh",
+        "finance",
         (
             "tien bac", "tai chinh", "luong", "cong no", "vay von", "dau tu",
             "chung khoan", "co phieu", "kinh doanh", "buon ban", "mua nha", "mua xe",
@@ -45,7 +45,7 @@ TU_KHOA: list[tuple[str, tuple[str, ...]]] = [
         ),
     ),
     (
-        "su-nghiep",
+        "career",
         (
             "cong viec", "su nghiep", "nghe nghiep", "cong ty", "sep", "dong nghiep",
             "thang chuc", "nghi viec", "chuyen viec", "phong van", "du an",
@@ -54,25 +54,25 @@ TU_KHOA: list[tuple[str, tuple[str, ...]]] = [
         ),
     ),
     (
-        "gia-dinh",
+        "family",
         (
             "gia dinh", "bo me", "cha me", "ba me", "con cai", "anh chi em",
             "ho hang", "nha cua",
         ),
     ),
     (
-        "quyet-dinh",
+        "decision",
         (
             "co nen", "khong nen", "lua chon", "quyet dinh", "hay la", "di hay",
             "nen chon", "lam gi", "huong nao", "nga re",
         ),
     ),
     (
-        "nguoi-khac",
+        "third-party",
         ("nguoi do", "anh ay", "co ay", "ho nghi", "ban ay", "doi phuong"),
     ),
     (
-        "ban-than",
+        "self",
         (
             "ban than", "toi la ai", "y nghia", "con duong", "muc dich", "tam linh",
             "chua lanh", "truong thanh", "phat trien", "tap trung", "can tro",
@@ -80,10 +80,10 @@ TU_KHOA: list[tuple[str, tuple[str, ...]]] = [
     ),
 ]
 
-MAC_DINH = "mo-ho"
+DEFAULT_LABEL = "unclear"
 
 
-def bo_dau(s: str) -> str:
+def strip_diacritics(s: str) -> str:
     """Bỏ dấu tiếng Việt để so khớp cả khi người dùng gõ không dấu."""
     s = unicodedata.normalize("NFD", s.lower())
     s = "".join(c for c in s if unicodedata.category(c) != "Mn")
@@ -91,19 +91,19 @@ def bo_dau(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
-def _khop(van_ban: str, tu: str) -> bool:
+def matches_word(text: str, word: str) -> bool:
     """So khớp theo RANH GIỚI TỪ, không phải substring.
 
     Nếu dùng substring thì "hoc" sẽ khớp trong "học" lẫn "khoc", "thoc"…
     """
-    return re.search(rf"(?<![a-z0-9]){re.escape(tu)}(?![a-z0-9])", van_ban) is not None
+    return re.search(rf"(?<![a-z0-9]){re.escape(word)}(?![a-z0-9])", text) is not None
 
 
-def phan_loai(cau_hoi: str) -> str:
-    van_ban = bo_dau(cau_hoi)
-    if not van_ban:
-        return MAC_DINH
-    for nhan, tu_khoa in TU_KHOA:
-        if any(_khop(van_ban, t) for t in tu_khoa):
-            return nhan
-    return MAC_DINH
+def classify(question: str) -> str:
+    text = strip_diacritics(question)
+    if not text:
+        return DEFAULT_LABEL
+    for label, keywords in INTENT_KEYWORDS:
+        if any(matches_word(text, t) for t in keywords):
+            return label
+    return DEFAULT_LABEL

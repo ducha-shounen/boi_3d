@@ -7,21 +7,21 @@
 // mỗi mẫu sẽ kéo theo một lần re-render giữa lúc `useFrame` đang chạy 60fps.
 // Đây là module singleton, ghi vào đệm vòng, không đụng tới React.
 
-const KHOANG_LAY_MAU_MS = 24
-const SO_DIEM_TOI_DA = 512
+const SAMPLE_INTERVAL_MS = 24
+const MAX_POINTS = 512
 
 // [x, y, thời điểm tính từ lúc bắt đầu thu]
-type Diem = [number, number, number]
+type Point = [number, number, number]
 
-let dang_thu = false
-let diem: Diem[] = []
-let moc_bat_dau = 0
-let lan_lay_cuoi = 0
+let isCapturing = false
+let diem: Point[] = []
+let startTime = 0
+let lastSampleTime = 0
 
 function onPointerMove(e: PointerEvent): void {
   const bay_gio = performance.now()
-  if (bay_gio - lan_lay_cuoi < KHOANG_LAY_MAU_MS) return
-  lan_lay_cuoi = bay_gio
+  if (bay_gio - lastSampleTime < SAMPLE_INTERVAL_MS) return
+  lastSampleTime = bay_gio
   ghi(e.clientX, e.clientY, bay_gio)
 }
 
@@ -31,43 +31,43 @@ function onPointerDown(e: PointerEvent): void {
 }
 
 function ghi(x: number, y: number, t: number): void {
-  if (diem.length >= SO_DIEM_TOI_DA) diem.shift()
-  diem.push([Math.round(x), Math.round(y), Math.round(t - moc_bat_dau)])
+  if (diem.length >= MAX_POINTS) diem.shift()
+  diem.push([Math.round(x), Math.round(y), Math.round(t - startTime)])
 }
 
 /** Bắt đầu thu. Gọi khi mở ô đặt câu hỏi; chạy suốt pha xáo bài. */
-export function batDauThu(): void {
-  if (dang_thu) return
-  dang_thu = true
-  moc_bat_dau = performance.now()
-  lan_lay_cuoi = 0
+export function startCapture(): void {
+  if (isCapturing) return
+  isCapturing = true
+  startTime = performance.now()
+  lastSampleTime = 0
   window.addEventListener('pointermove', onPointerMove, { passive: true })
   window.addEventListener('pointerdown', onPointerDown, { passive: true })
 }
 
-export function dungThu(): void {
-  if (!dang_thu) return
-  dang_thu = false
+export function stopCapture(): void {
+  if (!isCapturing) return
+  isCapturing = false
   window.removeEventListener('pointermove', onPointerMove)
   window.removeEventListener('pointerdown', onPointerDown)
 }
 
-function nonceNgauNhien(): string {
+function randomNonce(): string {
   const uuid =
     typeof crypto.randomUUID === 'function'
       ? crypto.randomUUID()
       : String(Date.now())
-  const them = new Uint8Array(8)
-  crypto.getRandomValues(them)
-  const hex = Array.from(them, (b) => b.toString(16).padStart(2, '0')).join('')
+  const extra = new Uint8Array(8)
+  crypto.getRandomValues(extra)
+  const hex = Array.from(extra, (b) => b.toString(16).padStart(2, '0')).join('')
   return `${uuid}-${hex}`
 }
 
 export type Entropy = {
-  points: Diem[]
+  points: Point[]
   client_nonce: string
   client_ts: number
-  source: 'cu-chi' | 'he-thong'
+  source: 'gesture' | 'system'
 }
 
 /**
@@ -76,18 +76,18 @@ export type Entropy = {
  * Nếu người dùng ngồi im hoặc dùng thiết bị cảm ứng thì không có đường di
  * chuột — lúc đó dựa hẳn vào nonce crypto. Hàm này KHÔNG BAO GIỜ thất bại.
  */
-export function layEntropy(): Entropy {
-  const thu_duoc = diem
+export function getEntropy(): Entropy {
+  const captured = diem
   diem = []
   return {
-    points: thu_duoc,
-    client_nonce: nonceNgauNhien(),
+    points: captured,
+    client_nonce: randomNonce(),
     client_ts: Date.now(),
-    source: thu_duoc.length >= 8 ? 'cu-chi' : 'he-thong',
+    source: captured.length >= 8 ? 'gesture' : 'system',
   }
 }
 
 /** Số điểm đang có — dùng để hiện gợi ý "hãy khẽ di tay trong lúc xáo". */
-export function soDiemDaThu(): number {
+export function pointCount(): number {
   return diem.length
 }

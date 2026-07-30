@@ -10,66 +10,66 @@ from fastapi import APIRouter, HTTPException, status
 from sqlalchemy import func, select
 
 from app.core.deps import AdminUser, DbSession
-from app.models.audit import ACTION_SUA_USER, ACTION_XEM_BAI_DOC, AuditLog
+from app.models.audit import ACTION_UPDATE_USER, ACTION_VIEW_READING, AuditLog
 from app.models.memory import UserMemory
 from app.models.message import Message
 from app.models.reading import Reading
 from app.models.user import User
-from app.prompts.registry import lay_bo_prompt
-from app.schemas.admin import MatKhauMoiOut, SuaUserIn, TaoUserIn, UserAdminOut
+from app.prompts.registry import get_prompt_bundle
+from app.schemas.admin import NewPasswordOut, UpdateUserIn, CreateUserIn, UserAdminOut
 from app.services import quota, user_service
 from app.settings import settings
-from app.tarot.deck import lay_deck
+from app.tarot.deck import get_deck
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
 
 @router.get("/users", response_model=list[UserAdminOut])
-async def danh_sach_user(_: AdminUser, session: DbSession) -> list[UserAdminOut]:
+async def list_users(_: AdminUser, session: DbSession) -> list[UserAdminOut]:
     # Đếm tổng số lượt và số lượt HÔM NAY của từng người, mỗi thứ một truy vấn.
-    dem = (
+    count = (
         select(Reading.user_id, func.count().label("n"))
         .group_by(Reading.user_id)
         .subquery()
     )
-    tu_hom_nay, _den = quota._dau_ngay_vn()
-    dem_nay = (
+    today_start, _today_end = quota._start_of_day_vn()
+    count_today = (
         select(Reading.user_id, func.count().label("n"))
-        .where(Reading.created_at >= tu_hom_nay)
+        .where(Reading.created_at >= today_start)
         .group_by(Reading.user_id)
         .subquery()
     )
     res = await session.execute(
-        select(User, func.coalesce(dem.c.n, 0), func.coalesce(dem_nay.c.n, 0))
-        .outerjoin(dem, dem.c.user_id == User.id)
-        .outerjoin(dem_nay, dem_nay.c.user_id == User.id)
+        select(User, func.coalesce(count.c.n, 0), func.coalesce(count_today.c.n, 0))
+        .outerjoin(count, count.c.user_id == User.id)
+        .outerjoin(count_today, count_today.c.user_id == User.id)
         .order_by(User.created_at.desc())
     )
-    return [_ra_don(u, tong=n, hom_nay=hn) for u, n, hn in res.all()]
+    return [_to_user_admin_out(u, total_readings=n, used_today=hn) for u, n, hn in res.all()]
 
 
-@router.post("/users", response_model=MatKhauMoiOut, status_code=status.HTTP_201_CREATED)
-async def tao_user(payload: TaoUserIn, admin: AdminUser, session: DbSession) -> MatKhauMoiOut:
+@router.post("/users", response_model=NewPasswordOut, status_code=status.HTTP_201_CREATED)
+async def create_user(payload: CreateUserIn, admin: AdminUser, session: DbSession) -> NewPasswordOut:
     try:
-        user, mat_khau = await user_service.tao_user(
+        user, password = await user_service.create_user(
             session,
             username=payload.username,
-            mat_khau=payload.password,
+            password=payload.password,
             display_name=payload.display_name,
             role=payload.role,
-            nguoi_tao_id=admin.id,
+            created_by_id=admin.id,
         )
-    except user_service.LoiNghiepVu as exc:
+    except user_service.BusinessError as exc:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail=exc.thong_diep
+            status_code=status.HTTP_400_BAD_REQUEST, detail=exc.message
         ) from exc
 
-    return MatKhauMoiOut(user=_ra_don(user), password=mat_khau)
+    return NewPasswordOut(user=_to_user_admin_out(user), password=password)
 
 
 @router.patch("/users/{user_id}", response_model=UserAdminOut)
-async def sua_user(
-    user_id: uuid.UUID, payload: SuaUserIn, admin: AdminUser, session: DbSession
+async def update_user(
+    user_id: uuid.UUID, payload: UpdateUserIn, admin: AdminUser, session: DbSession
 ) -> UserAdminOut:
     user = await session.get(User, user_id)
     if user is None:
@@ -100,7 +100,7 @@ async def sua_user(
     session.add(
         AuditLog(
             actor_id=admin.id,
-            action=ACTION_SUA_USER,
+            action=ACTION_UPDATE_USER,
             target_user_id=user.id,
             meta={
                 k: v for k, v in payload.model_dump().items() if v is not None
@@ -109,30 +109,30 @@ async def sua_user(
     )
     await session.commit()
     await session.refresh(user)
-    return _ra_don(user)
+    return _to_user_admin_out(user)
 
 
-@router.post("/users/{user_id}/reset-password", response_model=MatKhauMoiOut)
-async def reset_mat_khau(
+@router.post("/users/{user_id}/reset-password", response_model=NewPasswordOut)
+async def reset_password(
     user_id: uuid.UUID, admin: AdminUser, session: DbSession
-) -> MatKhauMoiOut:
+) -> NewPasswordOut:
     user = await session.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy người dùng.")
 
-    mat_khau = await user_service.dat_lai_mat_khau(session, user, nguoi_thao_tac_id=admin.id)
+    password = await user_service.reset_password(session, user, actor_id=admin.id)
     await session.refresh(user)
-    return MatKhauMoiOut(user=_ra_don(user), password=mat_khau)
+    return NewPasswordOut(user=_to_user_admin_out(user), password=password)
 
 
 @router.get("/stats")
-async def thong_ke(_: AdminUser, session: DbSession) -> dict[str, Any]:
+async def stats(_: AdminUser, session: DbSession) -> dict[str, Any]:
     """Số lượt, token, TỈ LỆ CACHE-HIT và chi phí ước tính.
 
     Tỉ lệ cache-hit là thước đo xem thiết kế "tiền tố prompt bất biến" có thật
     sự ăn tiền hay không — cache-hit rẻ hơn cache-miss khoảng 50 lần.
     """
-    tong_luot = (
+    total_readings = (
         await session.execute(select(func.count()).select_from(Reading))
     ).scalar_one()
 
@@ -140,47 +140,47 @@ async def thong_ke(_: AdminUser, session: DbSession) -> dict[str, Any]:
         (await session.execute(select(Reading.token_usage, Reading.intent))).all()
     )
     hit = miss = out = 0
-    theo_chu_de: dict[str, int] = {}
+    by_intent: dict[str, int] = {}
     for usage, intent in rows:
         u = usage or {}
         hit += int(u.get("prompt_cache_hit_tokens", 0) or 0)
         miss += int(u.get("prompt_cache_miss_tokens", 0) or 0)
         out += int(u.get("completion_tokens", 0) or 0)
         if intent:
-            theo_chu_de[intent] = theo_chu_de.get(intent, 0) + 1
+            by_intent[intent] = by_intent.get(intent, 0) + 1
 
     # Đơn giá deepseek-v4-flash, USD trên 1 triệu token.
-    GIA_HIT, GIA_MISS, GIA_OUT = 0.0028, 0.14, 0.28
-    chi_phi = (hit * GIA_HIT + miss * GIA_MISS + out * GIA_OUT) / 1_000_000
+    PRICE_HIT, PRICE_MISS, PRICE_OUT = 0.0028, 0.14, 0.28
+    estimated_cost = (hit * PRICE_HIT + miss * PRICE_MISS + out * PRICE_OUT) / 1_000_000
 
     # Top lá hay ra — gom từ card_stats của mọi người dùng.
-    dem_la: dict[str, dict[str, Any]] = {}
+    card_counts: dict[str, dict[str, Any]] = {}
     for (stats,) in (await session.execute(select(UserMemory.card_stats))).all():
         for cid, v in (stats or {}).items():
-            o = dem_la.setdefault(cid, {"n": 0, "name": (v or {}).get("name", cid)})
-            o["n"] += int((v or {}).get("n", 0))
-    top_la = sorted(dem_la.values(), key=lambda x: -x["n"])[:10]
+            o = card_counts.setdefault(cid, {"count": 0, "name": (v or {}).get("name", cid)})
+            o["count"] += int((v or {}).get("count", 0))
+    top_cards = sorted(card_counts.values(), key=lambda x: -x["count"])[:10]
 
     return {
-        "tong_luot": tong_luot,
-        "tong_user": (
+        "total_readings": total_readings,
+        "total_users": (
             await session.execute(select(func.count()).select_from(User))
         ).scalar_one(),
         "token": {
             "cache_hit": hit,
             "cache_miss": miss,
             "output": out,
-            "ti_le_cache_hit": round(100 * hit / (hit + miss), 1) if hit + miss else 0.0,
+            "cache_hit_rate": round(100 * hit / (hit + miss), 1) if hit + miss else 0.0,
         },
-        "chi_phi_usd_uoc_tinh": round(chi_phi, 4),
-        "chi_phi_moi_luot_usd": round(chi_phi / tong_luot, 5) if tong_luot else 0.0,
-        "theo_chu_de": theo_chu_de,
-        "top_la": top_la,
+        "estimated_cost_usd": round(estimated_cost, 4),
+        "cost_per_reading_usd": round(estimated_cost / total_readings, 5) if total_readings else 0.0,
+        "by_intent": by_intent,
+        "top_cards": top_cards,
     }
 
 
 @router.get("/readings")
-async def bai_doc_cua_user(
+async def list_user_readings(
     admin: AdminUser,
     session: DbSession,
     user_id: uuid.UUID | None = None,
@@ -190,7 +190,7 @@ async def bai_doc_cua_user(
     if user_id:
         q = q.where(Reading.user_id == user_id)
     rows = list((await session.execute(q)).scalars().all())
-    deck = lay_deck()
+    deck = get_deck()
     return [
         {
             "id": str(r.id),
@@ -204,7 +204,7 @@ async def bai_doc_cua_user(
             "cards": [
                 {
                     "position": c["position"],
-                    "name": (deck.lay(c["card_id"]) or {}).get("name", c["card_id"]),
+                    "name": (deck.get(c["card_id"]) or {}).get("name", c["card_id"]),
                     "orientation": c["orientation"],
                 }
                 for c in r.cards
@@ -215,7 +215,7 @@ async def bai_doc_cua_user(
 
 
 @router.get("/readings/{reading_id}")
-async def xem_bai_doc(
+async def get_user_reading(
     reading_id: uuid.UUID, admin: AdminUser, session: DbSession
 ) -> dict[str, Any]:
     """Admin đọc được toàn bộ nội dung bài đọc của người khác.
@@ -231,14 +231,14 @@ async def xem_bai_doc(
         session.add(
             AuditLog(
                 actor_id=admin.id,
-                action=ACTION_XEM_BAI_DOC,
+                action=ACTION_VIEW_READING,
                 target_user_id=r.user_id,
                 meta={"reading_id": str(r.id), "question": r.question[:160]},
             )
         )
         await session.commit()
 
-    tin = list(
+    messages = list(
         (
             await session.execute(
                 select(Message)
@@ -247,7 +247,7 @@ async def xem_bai_doc(
             )
         ).scalars().all()
     )
-    deck = lay_deck()
+    deck = get_deck()
     return {
         "id": str(r.id),
         "user_id": str(r.user_id),
@@ -263,7 +263,7 @@ async def xem_bai_doc(
         "cards": [
             {
                 "position": c["position"],
-                "name": (deck.lay(c["card_id"]) or {}).get("name", c["card_id"]),
+                "name": (deck.get(c["card_id"]) or {}).get("name", c["card_id"]),
                 "orientation": c["orientation"],
             }
             for c in r.cards
@@ -275,27 +275,27 @@ async def xem_bai_doc(
                 "phase": m.phase,
                 "content": m.display_text or m.content,
             }
-            for m in tin
+            for m in messages
         ],
     }
 
 
 @router.get("/debug/prompt-prefix-hash")
-async def kiem_prefix(_: AdminUser) -> dict[str, Any]:
+async def debug_prompt_prefix_hash(_: AdminUser) -> dict[str, Any]:
     """Gọi trước và sau khi khởi động lại phải ra CÙNG một giá trị.
 
     Nếu lệch nghĩa là có gì đó động lọt vào tiền tố tĩnh và cache đã hỏng.
     """
-    bo = lay_bo_prompt(settings.PROMPT_VERSION)
+    prompt_bundle = get_prompt_bundle(settings.PROMPT_VERSION)
     return {
-        "prompt_version": bo.version,
-        "prompt_hash": bo.prompt_hash,
-        "do_dai_ky_tu": len(bo.he_thong_tinh),
-        "deck_hash": bo.deck_hash,
+        "prompt_version": prompt_bundle.version,
+        "prompt_hash": prompt_bundle.prompt_hash,
+        "do_dai_ky_tu": len(prompt_bundle.system_static),
+        "deck_hash": prompt_bundle.deck_hash,
     }
 
 
-def _ra_don(user: User, tong: int = 0, hom_nay: int = 0) -> UserAdminOut:
+def _to_user_admin_out(user: User, total_readings: int = 0, used_today: int = 0) -> UserAdminOut:
     return UserAdminOut(
         id=user.id,
         username=user.username,
@@ -306,8 +306,8 @@ def _ra_don(user: User, tong: int = 0, hom_nay: int = 0) -> UserAdminOut:
         created_at=user.created_at,
         last_login_at=user.last_login_at,
         locked_until=user.locked_until,
-        readings_count=tong,
+        readings_count=total_readings,
         daily_limit=user.daily_limit,
-        gioi_han_hieu_luc=quota.gioi_han_cua(user),
-        da_dung_hom_nay=hom_nay,
+        effective_daily_limit=quota.limit_for(user),
+        used_today=used_today,
     )

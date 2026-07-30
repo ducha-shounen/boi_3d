@@ -2,46 +2,46 @@
 
 import { useState, type FormEvent } from 'react'
 import { useAuth } from '../lib/auth'
-import { apiJson, LoiApi } from '../lib/http'
-import type { NguoiDung } from '../lib/auth'
+import { apiJson, ApiError } from '../lib/http'
+import type { User } from '../lib/auth'
 
-export function ChangePasswordPage({ batBuoc = false }: { batBuoc?: boolean }) {
-  const { capNhatUser, dangXuat } = useAuth()
-  const [cu, setCu] = useState('')
-  const [moi, setMoi] = useState('')
-  const [lai, setLai] = useState('')
-  const [loi, setLoi] = useState<string | null>(null)
-  const [xong, setXong] = useState(false)
-  const [dangGui, setDangGui] = useState(false)
+export function ChangePasswordPage({ required = false }: { required?: boolean }) {
+  const { setUser, logout } = useAuth()
+  const [oldPassword, setOldPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
 
-  const guiDi = async (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    if (dangGui) return
-    if (moi !== lai) {
-      setLoi('Hai ô mật khẩu mới chưa khớp nhau.')
+    if (submitting) return
+    if (newPassword !== confirmPassword) {
+      setError('Hai ô mật khẩu mới chưa khớp nhau.')
       return
     }
-    if (moi.length < 8) {
-      setLoi('Mật khẩu mới cần ít nhất 8 ký tự.')
+    if (newPassword.length < 8) {
+      setError('Mật khẩu mới cần ít nhất 8 ký tự.')
       return
     }
-    setLoi(null)
-    setDangGui(true)
+    setError(null)
+    setSubmitting(true)
     try {
-      const u = await apiJson<NguoiDung>('/auth/change-password', {
+      const u = await apiJson<User>('/auth/change-password', {
         method: 'POST',
-        body: JSON.stringify({ old_password: cu, new_password: moi }),
+        body: JSON.stringify({ old_password: oldPassword, new_password: newPassword }),
       })
-      capNhatUser(u)
-      setXong(true)
+      setUser(u)
+      setDone(true)
     } catch (err) {
-      setLoi(err instanceof LoiApi ? err.message : 'Không đổi được mật khẩu.')
+      setError(err instanceof ApiError ? err.message : 'Không đổi được mật khẩu.')
     } finally {
-      setDangGui(false)
+      setSubmitting(false)
     }
   }
 
-  if (xong) {
+  if (done) {
     return (
       <div className='auth-wrap'>
         <div className='auth-card'>
@@ -59,10 +59,10 @@ export function ChangePasswordPage({ batBuoc = false }: { batBuoc?: boolean }) {
 
   return (
     <div className='auth-wrap'>
-      <form className='auth-card' onSubmit={guiDi}>
+      <form className='auth-card' onSubmit={handleSubmit}>
         <div className='auth-brand'>Đổi mật khẩu</div>
         <p className='auth-sub'>
-          {batBuoc
+          {required
             ? 'Mật khẩu hiện tại là mật khẩu tạm do quản trị viên cấp. Hãy đặt một mật khẩu của riêng bạn trước khi bắt đầu.'
             : 'Đặt lại mật khẩu cho tài khoản của bạn.'}
         </p>
@@ -74,8 +74,8 @@ export function ChangePasswordPage({ batBuoc = false }: { batBuoc?: boolean }) {
           id='c'
           className='auth-input'
           type='password'
-          value={cu}
-          onChange={(e) => setCu(e.target.value)}
+          value={oldPassword}
+          onChange={(e) => setOldPassword(e.target.value)}
           autoComplete='current-password'
           autoFocus
           required
@@ -88,8 +88,8 @@ export function ChangePasswordPage({ batBuoc = false }: { batBuoc?: boolean }) {
           id='m'
           className='auth-input'
           type='password'
-          value={moi}
-          onChange={(e) => setMoi(e.target.value)}
+          value={newPassword}
+          onChange={(e) => setNewPassword(e.target.value)}
           autoComplete='new-password'
           required
         />
@@ -101,22 +101,22 @@ export function ChangePasswordPage({ batBuoc = false }: { batBuoc?: boolean }) {
           id='l'
           className='auth-input'
           type='password'
-          value={lai}
-          onChange={(e) => setLai(e.target.value)}
+          value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)}
           autoComplete='new-password'
           required
         />
 
-        {loi && <div className='auth-loi'>{loi}</div>}
+        {error && <div className='auth-loi'>{error}</div>}
 
-        <button className='auth-cta' type='submit' disabled={dangGui}>
-          {dangGui ? 'Đang đổi…' : 'Đổi mật khẩu'}
+        <button className='auth-cta' type='submit' disabled={submitting}>
+          {submitting ? 'Đang đổi…' : 'Đổi mật khẩu'}
         </button>
 
         <button
           type='button'
           className='auth-phu'
-          onClick={() => void dangXuat()}
+          onClick={() => void logout()}
         >
           Đăng xuất
         </button>

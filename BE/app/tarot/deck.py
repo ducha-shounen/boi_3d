@@ -19,26 +19,26 @@ class Deck:
     deck_version: str
     suits: dict[str, dict[str, str]]
     cards: list[dict[str, Any]]
-    theo_id: dict[str, dict[str, Any]]
+    by_id: dict[str, dict[str, Any]]
 
-    def lay(self, card_id: str) -> dict[str, Any] | None:
-        return self.theo_id.get(card_id)
+    def get(self, card_id: str) -> dict[str, Any] | None:
+        return self.by_id.get(card_id)
 
 
 @lru_cache(maxsize=1)
-def lay_deck() -> Deck:
+def get_deck() -> Deck:
     if not DECK_PATH.exists():
         raise RuntimeError(
             f"Không tìm thấy {DECK_PATH}. Chạy `npm run export-deck` trong astra-tarot/."
         )
-    du_lieu = json.loads(DECK_PATH.read_text(encoding="utf-8"))
-    cards = du_lieu["cards"]
+    data = json.loads(DECK_PATH.read_text(encoding="utf-8"))
+    cards = data["cards"]
     if len(cards) != 78:
         raise RuntimeError(f"deck.json phải có 78 lá, đang có {len(cards)}.")
     return Deck(
-        hash=du_lieu["hash"],
-        deck_version=du_lieu.get("deck_version", "1"),
-        suits=du_lieu["suits"],
+        hash=data["hash"],
+        deck_version=data.get("deck_version", "1"),
+        suits=data["suits"],
         cards=cards,
-        theo_id={c["id"]: c for c in cards},
+        by_id={c["id"]: c for c in cards},
     )

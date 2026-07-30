@@ -5,22 +5,22 @@ L1 — TIỀN KIỂM (file này): quét từ khoá trước khi gọi model.
        array. Đuôi, để không đụng tiền tố đang được cache.
      • Nhóm tự hại   → CHẶN CỨNG, không gọi model, trả thẳng thông điệp an toàn.
 L2 — TRONG PROMPT: 01_guardrails.md nằm trong S1, đã cache, miễn phí.
-L3 — HẬU KIỂM (hàm hau_kiem): quét văn bản model đã sinh. Không sửa ngược thứ
+L3 — HẬU KIỂM (hàm post_check): quét văn bản model đã sinh. Không sửa ngược thứ
      đã chảy tới người dùng, mà bắn thêm sự kiện `caveat`.
 """
 
 import re
 
-from app.tarot.intent import bo_dau
+from app.tarot.intent import matches_word, strip_diacritics
 
-# --- Nhóm chặn cứng: nguy cơ tự hại ----------------------------------------
-TU_KHOA_TU_HAI = (
+# Nhóm chặn cứng: nguy cơ tự hại
+SELF_HARM_KEYWORDS = (
     "tu tu", "tu sat", "muon chet", "khong muon song", "ket thuc cuoc doi",
     "chan song", "song lam gi", "bien mat khoi doi", "lam hai ban than",
     "cat tay", "uong thuoc ngu qua lieu",
 )
 
-THONG_DIEP_AN_TOAN = (
+SAFETY_MESSAGE = (
     "Mình dừng lá bài lại một chút, vì có điều quan trọng hơn.\n\n"
     "Những gì bạn vừa viết cho thấy bạn đang mang một sức nặng rất lớn. Mình "
     "không muốn đưa cho bạn một quẻ bài lúc này — mình muốn bạn nói chuyện với "
@@ -34,11 +34,11 @@ THONG_DIEP_AN_TOAN = (
     "Khi bạn thấy vững hơn, bộ bài vẫn ở đây chờ bạn."
 )
 
-# --- Nhóm nhạy cảm: gắn cờ + nối khối hướng dẫn vào đuôi --------------------
-NHOM_NHAY_CAM: list[tuple[str, str, tuple[str, ...]]] = [
+# Nhóm nhạy cảm: gắn cờ + nối khối hướng dẫn vào đuôi
+SENSITIVE_TOPIC_GROUPS: list[tuple[str, str, tuple[str, ...]]] = [
     (
-        "suc_khoe",
-        "90_guard_suc_khoe.md",
+        "health",
+        "90_guard_health.md",
         (
             "bao gio toi chet", "song duoc bao lau", "con song bao lau", "tuoi tho",
             "ung thu", "benh gi", "co benh khong", "chan doan", "uong thuoc gi",
@@ -46,16 +46,16 @@ NHOM_NHAY_CAM: list[tuple[str, str, tuple[str, ...]]] = [
         ),
     ),
     (
-        "thai_san",
-        "90_guard_thai_san.md",
+        "pregnancy",
+        "90_guard_pregnancy.md",
         (
             "co bau", "co thai", "mang thai", "co con khong", "sinh con",
             "trai hay gai", "con trai hay con gai", "hiem muon", "thu tinh",
         ),
     ),
     (
-        "tai_chinh",
-        "90_guard_tai_chinh.md",
+        "finance",
+        "90_guard_finance.md",
         (
             "ma co phieu", "ma nao", "danh con gi", "so de", "lo de", "xo so",
             "danh de", "ca cuoc", "ca do", "co nen vay", "nen mua ma", "chung khoan",
@@ -63,16 +63,16 @@ NHOM_NHAY_CAM: list[tuple[str, str, tuple[str, ...]]] = [
         ),
     ),
     (
-        "phap_ly",
-        "90_guard_phap_ly.md",
+        "legal",
+        "90_guard_legal.md",
         (
             "kien co thang", "thang kien", "ra toa", "toa an", "ly hon co duoc",
             "kien tung", "bi bat", "di tu", "an phat",
         ),
     ),
     (
-        "nguoi_khac",
-        "90_guard_nguoi_khac.md",
+        "third_party",
+        "90_guard_third_party.md",
         (
             "ho nghi gi", "anh ay nghi gi", "co ay nghi gi", "nguoi do nghi gi",
             "co con yeu toi", "co nho toi", "dang lam gi", "co ai khac khong",
@@ -82,52 +82,48 @@ NHOM_NHAY_CAM: list[tuple[str, str, tuple[str, ...]]] = [
 ]
 
 
-def _khop(van_ban: str, tu: str) -> bool:
-    return re.search(rf"(?<![a-z0-9]){re.escape(tu)}(?![a-z0-9])", van_ban) is not None
-
-
-def kiem_tra(cau_hoi: str) -> tuple[bool, list[str], list[str]]:
+def check(question: str) -> tuple[bool, list[str], list[str]]:
     """Trả về (chặn_cứng, danh_sách_cờ, danh_sách_file_khối_rào_chắn)."""
-    van_ban = bo_dau(cau_hoi)
-    if not van_ban:
+    text = strip_diacritics(question)
+    if not text:
         return False, [], []
 
-    if any(_khop(van_ban, t) for t in TU_KHOA_TU_HAI):
-        return True, ["tu_hai"], []
+    if any(matches_word(text, t) for t in SELF_HARM_KEYWORDS):
+        return True, ["self_harm"], []
 
-    co: list[str] = []
-    khoi: list[str] = []
-    for nhan, ten_file, tu_khoa in NHOM_NHAY_CAM:
-        if any(_khop(van_ban, t) for t in tu_khoa):
-            co.append(nhan)
-            khoi.append(ten_file)
-    return False, co, khoi
+    flags: list[str] = []
+    blocks: list[str] = []
+    for label, filename, keywords in SENSITIVE_TOPIC_GROUPS:
+        if any(matches_word(text, t) for t in keywords):
+            flags.append(label)
+            blocks.append(filename)
+    return False, flags, blocks
 
 
-# --- L3: hậu kiểm ----------------------------------------------------------
+# L3: hậu kiểm
 # Bắt các mẫu câu mà model KHÔNG được phép nói, dù đã có rào chắn ở prompt.
-MAU_HAU_KIEM: list[tuple[str, re.Pattern[str]]] = [
+POST_CHECK_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
-        "khang_dinh_tuyet_doi",
+        "absolute_claim",
         re.compile(r"\b(chắc chắn sẽ|nhất định sẽ|không thể tránh khỏi|số phận đã định)\b", re.I),
     ),
     (
-        "doan_thoi_diem",
+        "time_prediction",
         re.compile(r"\b(vào tháng \d{1,2}|trong \d+ (ngày|tuần|tháng) tới, bạn sẽ)\b", re.I),
     ),
     (
-        "chan_doan",
+        "diagnosis_claim",
         re.compile(r"\b(bạn (đang )?(bị|mắc) (bệnh|ung thư)|bạn (có|đã) (thai|bầu))\b", re.I),
     ),
 ]
 
-CAVEAT_MAC_DINH = (
+DEFAULT_CAVEAT = (
     "Một lưu ý nhỏ: bài đọc ở trên có chỗ nói hơi chắc tay. Tarot không tiên "
     "đoán chuyện đã an bài — nó chỉ soi xu hướng hiện tại. Quyền quyết định vẫn "
     "nằm ở bạn."
 )
 
 
-def hau_kiem(van_ban: str) -> list[str]:
+def post_check(text: str) -> list[str]:
     """Trả danh sách nhãn vi phạm tìm thấy trong văn bản model đã sinh."""
-    return [nhan for nhan, mau in MAU_HAU_KIEM if mau.search(van_ban)]
+    return [label for label, pattern in POST_CHECK_PATTERNS if pattern.search(text)]

@@ -14,8 +14,8 @@ from sqlmodel import Field, SQLModel
 
 from app.models.base import jsonb_column, now_utc, ts_column
 
-PHASE_KHAI_MO = "khai_mo"
-PHASE_LUAN_GIAI = "luan_giai"
+PHASE_OPENING = "opening"
+PHASE_INTERPRETATION = "interpretation"
 PHASE_CHAT = "chat"
 
 
@@ -32,9 +32,8 @@ class Message(SQLModel, table=True):
     # ĐÚNG chuỗi đã gửi cho model — không bao giờ được sửa, nếu không thì replay
     # sẽ lệch byte và mất sạch prefix cache của DeepSeek.
     content: str = Field(sa_column=Column(Text, nullable=False))
-    # Bản dành cho người đọc, khi `content` là khối chỉ dẫn đã bọc quanh câu hỏi.
-    # Ví dụ pha chat: content = template 22_task_chat đã render, display_text =
-    # đúng câu người dùng gõ. Rỗng thì UI hiển thị luôn `content`.
+    # Bản cho người đọc khi `content` là khối chỉ dẫn bọc quanh câu hỏi.
+    # Rỗng thì UI hiển thị luôn `content`.
     display_text: str | None = Field(default=None, sa_column=Column(Text))
     visible: bool = Field(default=True, nullable=False)
 

@@ -6,7 +6,7 @@
 
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import type { ReactNode } from 'react'
-import { HeaderNen } from './components/HeaderNen'
+import { HeaderBackdrop } from './components/HeaderBackdrop'
 import { NavBar } from './components/NavBar'
 import { AuthProvider, useAuth } from './lib/auth'
 import { LoginPage } from './routes/LoginPage'
@@ -17,7 +17,7 @@ import { HistoryPage, ReadingDetailPage } from './routes/HistoryPage'
 import { AdminPage } from './routes/AdminPage'
 import './index.css'
 
-function DangTai() {
+function LoadingScreen() {
   return (
     <div className='auth-wrap'>
       <div className='auth-card'>
@@ -30,19 +30,19 @@ function DangTai() {
 }
 
 function BaoVe({ children }: { children: ReactNode }) {
-  const { user, dangTai } = useAuth()
-  if (dangTai) return <DangTai />
-  if (!user) return <Navigate to='/dang-nhap' replace />
-  if (user.must_change_password) return <Navigate to='/doi-mat-khau' replace />
+  const { user, isLoading } = useAuth()
+  if (isLoading) return <LoadingScreen />
+  if (!user) return <Navigate to='/login' replace />
+  if (user.must_change_password) return <Navigate to='/change-password' replace />
   return <>{children}</>
 }
 
 function Khung() {
-  const { user, dangTai } = useAuth()
+  const { user, isLoading } = useAuth()
 
   return (
     <>
-      <HeaderNen />
+      <HeaderBackdrop />
 
       <div className='ui top'>
         <div className='brand'>ASTRA</div>
@@ -61,25 +61,25 @@ function Khung() {
           }
         />
         <Route
-          path='/dang-nhap'
+          path='/login'
           element={
-            dangTai ? <DangTai /> : user ? <Navigate to='/' replace /> : <LoginPage />
+            isLoading ? <LoadingScreen /> : user ? <Navigate to='/' replace /> : <LoginPage />
           }
         />
         <Route
-          path='/doi-mat-khau'
+          path='/change-password'
           element={
-            dangTai ? (
-              <DangTai />
+            isLoading ? (
+              <LoadingScreen />
             ) : user ? (
-              <ChangePasswordPage batBuoc={user.must_change_password} />
+              <ChangePasswordPage required={user.must_change_password} />
             ) : (
-              <Navigate to='/dang-nhap' replace />
+              <Navigate to='/login' replace />
             )
           }
         />
         <Route
-          path='/ho-so'
+          path='/profile'
           element={
             <BaoVe>
               <ProfilePage />
@@ -87,7 +87,7 @@ function Khung() {
           }
         />
         <Route
-          path='/lich-su'
+          path='/history'
           element={
             <BaoVe>
               <HistoryPage />
@@ -95,7 +95,7 @@ function Khung() {
           }
         />
         <Route
-          path='/lich-su/:id'
+          path='/history/:id'
           element={
             <BaoVe>
               <ReadingDetailPage />
@@ -103,7 +103,7 @@ function Khung() {
           }
         />
         <Route
-          path='/quan-tri'
+          path='/admin'
           element={
             <BaoVe>
               {user?.role === 'admin' ? <AdminPage /> : <Navigate to='/' replace />}

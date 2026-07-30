@@ -1,13 +1,13 @@
 version: v1
 created_at: "2026-07-25"
-mo_ta: >
+description: >
   Khung luận giải Tarot tiếng Việt cho ASTRA. Định vị là công cụ phản tư, không
   phải bói toán tiên tri. Thiết kế xoay quanh việc giữ tiền tố prompt BẤT BIẾN
   để ăn cache của DeepSeek (cache-hit rẻ hơn cache-miss 50 lần).
 
 # Các khối tĩnh, nối theo ĐÚNG thứ tự này thành system message S1.
 # S1 phải giống hệt nhau giữa mọi user và mọi lời gọi — đừng chèn gì động vào.
-khoi_tinh:
+static_blocks:
   - 00_persona.md
   - 01_guardrails.md
   - 02_deck_knowledge.md.j2
@@ -15,12 +15,12 @@ khoi_tinh:
   - 04_positions.md
   - 05_intent.md
 
-tham_so:
-  khai_mo:
+params:
+  opening:
     max_tokens: 400
     temperature: 0.9
     thinking: false
-  luan_giai:
+  interpretation:
     max_tokens: 2400
     temperature: 0.8
     thinking: true

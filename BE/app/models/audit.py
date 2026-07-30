@@ -13,10 +13,10 @@ from sqlmodel import Field, SQLModel
 
 from app.models.base import jsonb_column, now_utc, ts_column
 
-ACTION_TAO_USER = "tao_user"
-ACTION_SUA_USER = "sua_user"
-ACTION_RESET_MAT_KHAU = "reset_mat_khau"
-ACTION_XEM_BAI_DOC = "xem_bai_doc"
+ACTION_CREATE_USER = "create_user"
+ACTION_UPDATE_USER = "update_user"
+ACTION_RESET_PASSWORD = "reset_password"
+ACTION_VIEW_READING = "view_reading"
 
 
 class AuditLog(SQLModel, table=True):
