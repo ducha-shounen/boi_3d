@@ -7,22 +7,77 @@ Minh bạch là một phần của thiết kế: người dùng xem được to�
 from datetime import date, datetime
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
 from app.ai import memory as mem
 from app.core.deps import ActiveUser, DbSession
 from app.models.memory import UserMemory
 from app.models.profile import FOCUS_AREAS, PRONOUN_PAIRS, Profile
-from app.services import quota
+from app.schemas.auth import UserOut
+from app.services import avatar_service, quota
 
 router = APIRouter(prefix="/me", tags=["profile"])
 
 _PRONOUN_PAIR_KEYS = [k for k, _, _ in PRONOUN_PAIRS]
 
 
-class ProfileIn(BaseModel):
+class AccountIn(BaseModel):
     display_name: str | None = Field(default=None, max_length=120)
+
+
+class AvatarIn(BaseModel):
+    # Chặn ngay ở pydantic để chuỗi khổng lồ không bao giờ tới bước decode.
+    data_url: str = Field(min_length=32, max_length=avatar_service.MAX_DATA_URL_CHARS)
+
+
+class AvatarOut(BaseModel):
+    data_url: str
+    version: int
+
+
+@router.patch("/account", response_model=UserOut)
+async def update_account(payload: AccountIn, user: ActiveUser, session: DbSession) -> UserOut:
+    """Tên hiển thị nằm ở users.display_name — cùng chỗ mà JWT, thanh điều hướng
+    và trang quản trị đọc, nên sửa xong là mọi nơi đổi theo ngay."""
+    name = (payload.display_name or "").strip()
+    user.display_name = name or None
+    session.add(user)
+    await session.commit()
+    await session.refresh(user)
+    return UserOut.from_user(user)
+
+
+@router.get("/avatar", response_model=AvatarOut)
+async def get_my_avatar(user: ActiveUser, session: DbSession) -> AvatarOut:
+    """Chỉ gọi khi cache localStorage của frontend đã cũ, không gọi mỗi lần tải trang."""
+    row = await avatar_service.get_avatar(session, user.id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Bạn chưa có ảnh đại diện.")
+    return AvatarOut(data_url=row.data_url, version=user.avatar_version)
+
+
+@router.put("/avatar", response_model=UserOut)
+async def put_my_avatar(payload: AvatarIn, user: ActiveUser, session: DbSession) -> UserOut:
+    try:
+        await avatar_service.set_avatar(session, user, payload.data_url)
+    except avatar_service.AvatarError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    await session.commit()
+    await session.refresh(user)
+    return UserOut.from_user(user)
+
+
+@router.delete("/avatar", response_model=UserOut)
+async def delete_my_avatar(user: ActiveUser, session: DbSession) -> UserOut:
+    await avatar_service.clear_avatar(session, user)
+    await session.commit()
+    await session.refresh(user)
+    return UserOut.from_user(user)
+
+
+class ProfileIn(BaseModel):
+    # Tên hiển thị KHÔNG nằm ở đây — nó thuộc /me/account, xem chú thích ở đó.
     birth_date: date | None = None
     birth_time: str | None = Field(default=None, pattern=r"^\d{2}:\d{2}$")
     birth_place: str | None = Field(default=None, max_length=120)
@@ -86,9 +141,8 @@ async def get_profile_options() -> ProfileOptionsOut:
 async def get_profile(user: ActiveUser, session: DbSession) -> ProfileOut:
     p = await session.get(Profile, user.id)
     if p is None:
-        return ProfileOut(display_name=user.display_name)
+        return ProfileOut()
     return ProfileOut(
-        display_name=p.display_name,
         birth_date=p.birth_date,
         birth_time=p.birth_time,
         birth_place=p.birth_place,

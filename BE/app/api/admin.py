@@ -6,18 +6,17 @@ Không có tự đăng ký, nên đây là con đường DUY NHẤT để có t�
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 from sqlalchemy import func, select
 
 from app.core.deps import AdminUser, DbSession
 from app.models.audit import ACTION_UPDATE_USER, ACTION_VIEW_READING, AuditLog
-from app.models.memory import UserMemory
 from app.models.message import Message
 from app.models.reading import Reading
 from app.models.user import User
 from app.prompts.registry import get_prompt_bundle
 from app.schemas.admin import NewPasswordOut, UpdateUserIn, CreateUserIn, UserAdminOut
-from app.services import quota, user_service
+from app.services import analytics, quota, user_service
 from app.settings import settings
 from app.tarot.deck import get_deck
 
@@ -132,50 +131,55 @@ async def stats(_: AdminUser, session: DbSession) -> dict[str, Any]:
     Tỉ lệ cache-hit là thước đo xem thiết kế "tiền tố prompt bất biến" có thật
     sự ăn tiền hay không — cache-hit rẻ hơn cache-miss khoảng 50 lần.
     """
-    total_readings = (
-        await session.execute(select(func.count()).select_from(Reading))
-    ).scalar_one()
-
-    rows = list(
-        (await session.execute(select(Reading.token_usage, Reading.intent))).all()
-    )
-    hit = miss = out = 0
-    by_intent: dict[str, int] = {}
-    for usage, intent in rows:
-        u = usage or {}
-        hit += int(u.get("prompt_cache_hit_tokens", 0) or 0)
-        miss += int(u.get("prompt_cache_miss_tokens", 0) or 0)
-        out += int(u.get("completion_tokens", 0) or 0)
-        if intent:
-            by_intent[intent] = by_intent.get(intent, 0) + 1
-
-    # Đơn giá deepseek-v4-flash, USD trên 1 triệu token.
-    PRICE_HIT, PRICE_MISS, PRICE_OUT = 0.0028, 0.14, 0.28
-    estimated_cost = (hit * PRICE_HIT + miss * PRICE_MISS + out * PRICE_OUT) / 1_000_000
-
-    # Top lá hay ra — gom từ card_stats của mọi người dùng.
-    card_counts: dict[str, dict[str, Any]] = {}
-    for (stats,) in (await session.execute(select(UserMemory.card_stats))).all():
-        for cid, v in (stats or {}).items():
-            o = card_counts.setdefault(cid, {"count": 0, "name": (v or {}).get("name", cid)})
-            o["count"] += int((v or {}).get("count", 0))
-    top_cards = sorted(card_counts.values(), key=lambda x: -x["count"])[:10]
+    totals = await analytics.overall_totals(session)
+    hit, miss, out = totals["cache_hit"], totals["cache_miss"], totals["output"]
+    total_readings = totals["total_readings"]
+    estimated_cost = analytics.estimate_cost_usd(hit, miss, out)
 
     return {
         "total_readings": total_readings,
-        "total_users": (
-            await session.execute(select(func.count()).select_from(User))
-        ).scalar_one(),
+        "total_users": totals["total_users"],
         "token": {
             "cache_hit": hit,
             "cache_miss": miss,
             "output": out,
-            "cache_hit_rate": round(100 * hit / (hit + miss), 1) if hit + miss else 0.0,
+            "cache_hit_rate": analytics.cache_hit_rate(hit, miss),
         },
         "estimated_cost_usd": round(estimated_cost, 4),
         "cost_per_reading_usd": round(estimated_cost / total_readings, 5) if total_readings else 0.0,
-        "by_intent": by_intent,
-        "top_cards": top_cards,
+        "by_intent": await analytics.readings_by_intent(session),
+        # Đếm thẳng trên readings.cards thay vì card_stats, để con số ở đây và ở
+        # bảng xếp hạng luôn cùng một nguồn.
+        "top_cards": await analytics.top_cards(session, limit=10),
+    }
+
+
+@router.get("/stats/daily")
+async def stats_daily(
+    _: AdminUser,
+    session: DbSession,
+    days: int = Query(default=30, ge=1, le=180),
+) -> dict[str, Any]:
+    """Chuỗi số liệu theo ngày lịch giờ Việt Nam, đã vá các ngày không có lượt nào."""
+    points = await analytics.daily_series(session, days=days)
+    return {
+        "days": days,
+        "tz": "Asia/Ho_Chi_Minh",
+        "points": [
+            {
+                "day": p.day.isoformat(),
+                "readings": p.readings,
+                "active_users": p.active_users,
+                "cache_hit": p.cache_hit,
+                "cache_miss": p.cache_miss,
+                "output": p.output,
+                "cache_hit_rate": analytics.cache_hit_rate(p.cache_hit, p.cache_miss),
+                "cost_usd": round(
+                    analytics.estimate_cost_usd(p.cache_hit, p.cache_miss, p.output), 5
+                ),
+            }
+            for p in points
+        ],
     }
 
 
@@ -310,4 +314,6 @@ def _to_user_admin_out(user: User, total_readings: int = 0, used_today: int = 0)
         daily_limit=user.daily_limit,
         effective_daily_limit=quota.limit_for(user),
         used_today=used_today,
+        avatar_version=user.avatar_version,
+        has_avatar=user.has_avatar,
     )

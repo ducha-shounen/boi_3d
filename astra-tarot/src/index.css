@@ -990,7 +990,10 @@ body {
 .nav-link:hover { color: #e8dcb0; background: rgba(255, 255, 255, 0.05); }
 .nav-dang { color: #e8dcb0; }
 .nav-nut { border: none; background: none; font-family: inherit; font-size: inherit; cursor: pointer; }
-.nav-ten { color: rgba(215, 220, 245, 0.34); letter-spacing: 0.04em; }
+.nav-ten {
+  display: inline-flex; align-items: center; gap: 7px;
+  color: rgba(215, 220, 245, 0.34); letter-spacing: 0.04em;
+}
 
 /* ============================================================
    Khai mở + luận giải chảy chữ
@@ -1392,9 +1395,60 @@ body {
 }
 .qt-nut button:hover { border-color: rgba(226, 196, 110, 0.5); color: #e8dcb0; }
 .qt-rieng-tu { margin-top: 20px; font-style: italic; }
+.qt-ten { display: flex; align-items: center; gap: 8px; }
+
+/* biểu đồ (SVG tự vẽ, xem components/LineChart.tsx) */
+.bd-luoi { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 12px; }
+.bd-o { text-align: left; padding: 14px 14px 10px; }
+.bd-tieu-de {
+  margin: 0 0 8px; font-size: 11px; font-weight: 500;
+  letter-spacing: 0.12em; text-transform: uppercase;
+  color: rgba(215, 220, 245, 0.5);
+}
+/* viewBox cố định + width 100%: biểu đồ co giãn theo cột mà không cần đo DOM.
+   max-width chặn trên: rộng hơn viewBox thì mọi chữ bị phóng to theo. */
+.bd-svg { display: block; width: 100%; max-width: 520px; height: auto; overflow: visible; }
+.bd-luoi-ngang { stroke: rgba(160, 170, 220, 0.14); }
+.bd-nhan { fill: rgba(215, 220, 245, 0.42); font-size: 11px; }
+.bd-chu-giai {
+  display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px;
+  font-size: 11.5px; color: rgba(215, 220, 245, 0.6);
+}
+.bd-chu-giai span { display: inline-flex; align-items: center; gap: 5px; }
+.bd-cham { width: 9px; height: 9px; border-radius: 50%; }
+
+/* ảnh đại diện */
+.avatar {
+  border-radius: 50%; object-fit: cover; flex-shrink: 0;
+  border: 1px solid rgba(160, 170, 220, 0.22);
+}
+.avatar-chu {
+  display: grid; place-items: center; line-height: 1;
+  color: #0a0b1e; font-weight: 700;
+}
+.tk-anh { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; margin-bottom: 10px; }
+.tk-anh .hang-nut { margin: 0; }
+/* Thanh tab của trang Tài khoản — dùng chung .chip nên chỉ cần chỉnh khoảng thở. */
+.tk-tab { margin: 14px 0 22px; }
+.tk-khoi { margin-top: 26px; }
+/* Form đổi mật khẩu vốn sinh ra cho thẻ đăng nhập giữa màn hình; đặt vào trang
+   thường thì phải kéo về căn trái và thu hẹp lại cho khỏi trải dài cả nghìn px. */
+.tk-bao-mat { max-width: 420px; display: flex; flex-direction: column; }
+.tk-bao-mat form { display: flex; flex-direction: column; }
+.tk-bao-mat .auth-sub { text-align: left; margin-bottom: 14px; }
+.tk-bao-mat .auth-cta { align-self: flex-start; padding: 12px 22px; }
+
+/* bảng xếp hạng */
+/* Bảng xếp hạng chỉ 3-4 cột nên không cần bề rộng tối thiểu của bảng quản trị —
+   để nguyên 620px thì trên điện thoại phải cuộn ngang mới thấy cột số lượt. */
+.bxh-bang { min-width: 340px; }
+.bxh-toi { background: rgba(226, 196, 110, 0.08); }
+.bxh-toi td { color: #f0e2b4; }
+.bxh-hang { width: 48px; color: rgba(215, 220, 245, 0.45); font-variant-numeric: tabular-nums; }
 
 @media (max-width: 640px) {
   .form-luoi { grid-template-columns: 1fr; }
+  .bd-luoi { grid-template-columns: 1fr; }
   .trang { padding: 76px 16px 48px; }
   /* Hình dạng .nav ở màn hẹp do khối "ngăn kéo" cuối tệp lo trọn — đừng chỉnh
      ở đây, nếu không sẽ có hai chỗ cùng quyết định một bố cục. */
@@ -1761,7 +1815,7 @@ body {
      nó hiện lại làm đầu mục. order:-1 để khỏi phải đảo thứ tự trong JSX —
      ở desktop tên vẫn đứng ngay trước nút Đăng xuất như cũ. */
   .nav-ten {
-    display: block; order: -1;
+    display: flex; order: -1;
     margin-bottom: 8px; padding: 0 12px 12px;
     font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase;
     border-bottom: 1px solid rgba(160, 170, 220, 0.14);

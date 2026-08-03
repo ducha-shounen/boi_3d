@@ -6,13 +6,14 @@
 
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import type { ReactNode } from 'react'
+import { ForcedPasswordGate } from './components/ForcedPasswordGate'
 import { HeaderBackdrop } from './components/HeaderBackdrop'
 import { NavBar } from './components/NavBar'
 import { AuthProvider, useAuth } from './lib/auth'
 import { LoginPage } from './routes/LoginPage'
-import { ChangePasswordPage } from './routes/ChangePasswordPage'
 import { RitualPage } from './routes/RitualPage'
-import { ProfilePage } from './routes/ProfilePage'
+import { AccountPage } from './routes/AccountPage'
+import { RankPage } from './routes/RankPage'
 import { HistoryPage, ReadingDetailPage } from './routes/HistoryPage'
 import { AdminPage } from './routes/AdminPage'
 import './index.css'
@@ -33,12 +34,23 @@ function BaoVe({ children }: { children: ReactNode }) {
   const { user, isLoading } = useAuth()
   if (isLoading) return <LoadingScreen />
   if (!user) return <Navigate to='/login' replace />
-  if (user.must_change_password) return <Navigate to='/change-password' replace />
   return <>{children}</>
 }
 
 function Khung() {
   const { user, isLoading } = useAuth()
+
+  // Cổng đổi mật khẩu tạm nằm NGOÀI <Routes>. Không đường dẫn nào trỏ tới nó
+  // thì cũng không thể sinh vòng chuyển hướng, và URL đang đứng được giữ nguyên
+  // — đổi xong là trang bên dưới hiện ra, khỏi tải lại.
+  if (!isLoading && user?.must_change_password) {
+    return (
+      <>
+        <HeaderBackdrop />
+        <ForcedPasswordGate />
+      </>
+    )
+  }
 
   return (
     <>
@@ -49,7 +61,7 @@ function Khung() {
         <div className='sub'>The Cosmos Deck · 78 Cards</div>
       </div>
 
-      {user && !user.must_change_password && <NavBar />}
+      {user && <NavBar />}
 
       <Routes>
         <Route
@@ -67,24 +79,27 @@ function Khung() {
           }
         />
         <Route
-          path='/change-password'
+          path='/account'
           element={
-            isLoading ? (
-              <LoadingScreen />
-            ) : user ? (
-              <ChangePasswordPage required={user.must_change_password} />
-            ) : (
-              <Navigate to='/login' replace />
-            )
+            <BaoVe>
+              <AccountPage />
+            </BaoVe>
           }
         />
         <Route
-          path='/profile'
+          path='/rank'
           element={
             <BaoVe>
-              <ProfilePage />
+              <RankPage />
             </BaoVe>
           }
+        />
+        {/* Liên kết cũ. Navigate trần, KHÔNG bọc BaoVe — bọc vào là thành cạnh
+            quay ngược trong đồ thị định tuyến và sinh vòng lặp. */}
+        <Route path='/profile' element={<Navigate to='/account?tab=tarot' replace />} />
+        <Route
+          path='/change-password'
+          element={<Navigate to='/account?tab=security' replace />}
         />
         <Route
           path='/history'

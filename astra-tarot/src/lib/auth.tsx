@@ -13,6 +13,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { clearCachedAvatar, readCachedAvatar, writeCachedAvatar } from './avatarCache'
 import {
   apiJson,
   setSessionExpiredCallback,
@@ -28,6 +29,9 @@ export type User = {
   display_name: string | null
   must_change_password: boolean
   is_active: boolean
+  /** Tăng mỗi lần đổi ảnh — lệch với số đang cache thì mới đi tải ảnh mới. */
+  avatar_version: number
+  has_avatar: boolean
 }
 
 type SessionResponse = {
@@ -42,6 +46,8 @@ type AuthContextValue = {
   login: (username: string, password: string) => Promise<void>
   logout: () => Promise<void>
   setUser: (u: User) => void
+  /** Ảnh đại diện của chính mình, dạng data URI. null = chưa có hoặc chưa tải xong. */
+  avatarDataUrl: string | null
 }
 
 const Ctx = createContext<AuthContextValue | null>(null)
@@ -49,6 +55,7 @@ const Ctx = createContext<AuthContextValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isLoading, setDangTai] = useState(true)
+  const [avatarDataUrl, setAvatarDataUrl] = useState<string | null>(null)
 
   // Phải qua `refreshSession()` (có khoá single-flight) chứ không gọi thẳng
   // /auth/refresh: <StrictMode> chạy effect hai lần, mà refresh token xoay vòng
@@ -60,7 +67,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (huy) return
       if (ok) {
         const p = getLastSession<SessionResponse>()
-        if (p) setUser(p.user)
+        if (p) {
+          setUser(p.user)
+          // Nạp ảnh từ cache NGAY tại đây, cùng nhịp render với setUser: nếu để
+          // effect bên dưới lo thì có đúng một lần render mà <Avatar> chưa có
+          // dataUrl và đi xin ảnh qua mạng — request ấy lập tức bị huỷ.
+          if (p.user.has_avatar) {
+            setAvatarDataUrl(readCachedAvatar(p.user.id, p.user.avatar_version))
+          }
+        }
       } else {
         setToken(null)
         setUser(null)
@@ -77,6 +92,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSessionExpiredCallback(() => setUser(null))
     return () => setSessionExpiredCallback(null)
   }, [])
+
+  // Ảnh đại diện đi theo ba giá trị này chứ không theo cả object `user`: mỗi lần
+  // setUser tạo object mới, bám vào nó thì effect chạy lại vô ích.
+  const userId = user?.id ?? null
+  const avatarVersion = user?.avatar_version ?? 0
+  const hasAvatar = user?.has_avatar ?? false
+
+  useEffect(() => {
+    if (!userId || !hasAvatar) {
+      setAvatarDataUrl(null)
+      if (userId && !hasAvatar) clearCachedAvatar()
+      return
+    }
+
+    const cached = readCachedAvatar(userId, avatarVersion)
+    if (cached) {
+      setAvatarDataUrl(cached)
+      return
+    }
+
+    let huy = false
+    void (async () => {
+      try {
+        const r = await apiJson<{ data_url: string; version: number }>('/me/avatar')
+        if (huy) return
+        writeCachedAvatar(userId, r.version, r.data_url)
+        setAvatarDataUrl(r.data_url)
+      } catch {
+        if (!huy) setAvatarDataUrl(null)
+      }
+    })()
+    return () => {
+      huy = true
+    }
+  }, [userId, avatarVersion, hasAvatar])
 
   const login = useCallback(async (username: string, password: string) => {
     const p = await apiJson<SessionResponse>('/auth/login', {
@@ -96,11 +146,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     setToken(null)
     setUser(null)
+    clearCachedAvatar()
   }, [])
 
   const giaTri = useMemo<AuthContextValue>(
-    () => ({ user, isLoading, login, logout, setUser: setUser }),
-    [user, isLoading, login, logout],
+    () => ({ user, isLoading, login, logout, setUser, avatarDataUrl }),
+    [user, isLoading, login, logout, avatarDataUrl],
   )
 
   return <Ctx.Provider value={giaTri}>{children}</Ctx.Provider>

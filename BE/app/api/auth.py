@@ -39,14 +39,7 @@ def _clear_cookie(response: Response) -> None:
 
 
 def _user_out(user) -> UserOut:  # noqa: ANN001 — app.models.user.User
-    return UserOut(
-        id=user.id,
-        username=user.username,
-        role=user.role,
-        display_name=user.display_name,
-        must_change_password=user.must_change_password,
-        is_active=user.is_active,
-    )
+    return UserOut.from_user(user)
 
 
 @router.post("/login", response_model=TokenOut)

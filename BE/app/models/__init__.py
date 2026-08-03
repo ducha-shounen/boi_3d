@@ -6,6 +6,7 @@ phải được thêm vào đây, nếu không migration sẽ lặng lẽ bỏ s
 
 from app.models.audit import AuditLog
 from app.models.auth import RefreshToken
+from app.models.avatar import UserAvatar
 from app.models.memory import UserMemory
 from app.models.message import Message
 from app.models.profile import Profile
@@ -19,5 +20,6 @@ __all__ = [
     "Reading",
     "RefreshToken",
     "User",
+    "UserAvatar",
     "UserMemory",
 ]

@@ -7,10 +7,11 @@
 
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { Avatar } from './Avatar'
 import { useAuth } from '../lib/auth'
 
 export function NavBar() {
-  const { user, logout } = useAuth()
+  const { user, logout, avatarDataUrl } = useAuth()
   const location = useLocation()
   const [open, setOpen] = useState(false)
 
@@ -68,15 +69,11 @@ export function NavBar() {
         >
           Lịch sử
         </Link>
-        <Link className={`nav-link${isActive('/profile')}`} to='/profile' onClick={close}>
-          Hồ sơ
+        <Link className={`nav-link${isActive('/rank')}`} to='/rank' onClick={close}>
+          Xếp hạng
         </Link>
-        <Link
-          className={`nav-link${isActive('/change-password')}`}
-          to='/change-password'
-          onClick={close}
-        >
-          Đổi mật khẩu
+        <Link className={`nav-link${isActive('/account')}`} to='/account' onClick={close}>
+          Tài khoản
         </Link>
         {user.role === 'admin' && (
           <Link
@@ -87,7 +84,17 @@ export function NavBar() {
             Quản trị
           </Link>
         )}
-        <span className='nav-ten'>{user.display_name || user.username}</span>
+        <span className='nav-ten'>
+          <Avatar
+            userId={user.id}
+            name={user.display_name || user.username}
+            hasAvatar={user.has_avatar}
+            version={user.avatar_version}
+            dataUrl={avatarDataUrl}
+            size={22}
+          />
+          {user.display_name || user.username}
+        </span>
         <button className='nav-link nav-nut' onClick={() => void logout()}>
           Đăng xuất
         </button>

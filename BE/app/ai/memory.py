@@ -72,7 +72,7 @@ def _build_profile_lines(p: Profile | None, user: User) -> tuple[list[str], dict
         return [], None
 
     lines: list[str] = []
-    name = p.display_name or user.display_name
+    name = user.display_name
     if name:
         lines.append(f"Tên gọi: {name}")
     if p.birth_date:
