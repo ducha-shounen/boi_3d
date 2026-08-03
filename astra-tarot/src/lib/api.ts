@@ -7,6 +7,7 @@
 
 import type { Card } from '../data/cards'
 import { CARD_BY_ID } from '../data/cards'
+import type { User as AuthUser } from './auth'
 import { apiJson } from './http'
 import { streamSSE, type SSEEvent } from './sse'
 import type { Entropy } from './entropy'
@@ -233,7 +234,7 @@ export function verifyDraw(readingId: string): Promise<VerifyResult> {
 // ---------------------------------------------------------------------------
 
 export type Profile = {
-  display_name: string | null
+  // Tên hiển thị KHÔNG ở đây — nó thuộc tài khoản (updateAccount), xem lib/auth.tsx.
   birth_date: string | null
   birth_time: string | null
   birth_place: string | null
@@ -347,6 +348,8 @@ export type UserAdmin = {
   daily_limit: number | null
   effective_daily_limit: number
   used_today: number
+  avatar_version: number
+  has_avatar: boolean
 }
 
 export type Stats = {
@@ -361,7 +364,18 @@ export type Stats = {
   estimated_cost_usd: number
   cost_per_reading_usd: number
   by_intent: Record<string, number>
-  top_cards: { name: string; count: number }[]
+  top_cards: { card_id: string; name: string; count: number }[]
+}
+
+export type DailyPoint = {
+  day: string
+  readings: number
+  active_users: number
+  cache_hit: number
+  cache_miss: number
+  output: number
+  cache_hit_rate: number
+  cost_usd: number
 }
 
 export const listUsers = () => apiJson<UserAdmin[]>('/admin/users')
@@ -385,6 +399,63 @@ export const resetPassword = (id: string) =>
     { method: 'POST' },
   )
 export const getStats = () => apiJson<Stats>('/admin/stats')
+export const getStatsDaily = (days = 30) =>
+  apiJson<{ days: number; tz: string; points: DailyPoint[] }>(
+    `/admin/stats/daily?days=${days}`,
+  )
+
+// ---------------------------------------------------------------------------
+// Tài khoản & ảnh đại diện
+// ---------------------------------------------------------------------------
+
+// Ba hàm ghi đều trả về User để gọi setUser() một phát là thanh điều hướng và
+// cache localStorage cùng cập nhật.
+
+export const updateAccount = (b: { display_name: string | null }) =>
+  apiJson<AuthUser>('/me/account', { method: 'PATCH', body: JSON.stringify(b) })
+export const getMyAvatar = () =>
+  apiJson<{ data_url: string; version: number }>('/me/avatar')
+export const putMyAvatar = (dataUrl: string) =>
+  apiJson<AuthUser>('/me/avatar', {
+    method: 'PUT',
+    body: JSON.stringify({ data_url: dataUrl }),
+  })
+export const deleteMyAvatar = () => apiJson<AuthUser>('/me/avatar', { method: 'DELETE' })
+
+// ---------------------------------------------------------------------------
+// Bảng xếp hạng
+// ---------------------------------------------------------------------------
+
+export type RankMonth = { month: string; readings: number }
+
+export type RankUser = {
+  rank: number
+  user_id: string
+  display_name: string
+  readings: number
+  is_me: boolean
+  avatar_version: number
+  has_avatar: boolean
+}
+
+export type RankCard = {
+  rank: number
+  card_id: string
+  name: string
+  count: number
+  upright: number
+  reversed: number
+}
+
+export const getRankMonths = () => apiJson<{ months: RankMonth[] }>('/rank/months')
+export const getRankUsers = (month: string) =>
+  apiJson<{ month: string; total_readings: number; items: RankUser[] }>(
+    `/rank/users?month=${month}`,
+  )
+export const getRankCards = (month: string) =>
+  apiJson<{ month: string; total_cards: number; items: RankCard[] }>(
+    `/rank/cards?month=${month}`,
+  )
 
 // ---------------------------------------------------------------------------
 // Hạn mức bốc bài mỗi ngày

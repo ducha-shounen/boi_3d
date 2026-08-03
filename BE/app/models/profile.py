@@ -38,7 +38,7 @@ class Profile(SQLModel, table=True):
 
     user_id: uuid.UUID = Field(foreign_key="users.id", primary_key=True)
 
-    display_name: str | None = Field(default=None, sa_column=Column(String(120)))
+    # Tên hiển thị nằm ở users.display_name, KHÔNG lặp lại ở đây.
     birth_date: date | None = Field(default=None, sa_column=Column(Date))
     birth_time: str | None = Field(default=None, sa_column=Column(String(5)))  # "HH:MM"
     birth_place: str | None = Field(default=None, sa_column=Column(String(120)))

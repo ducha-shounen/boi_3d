@@ -80,8 +80,10 @@ uv run fastapi dev
 2. `python -c "import app.main; app.main.create_app()"` cho BE — nhưng cái này
    **chỉ bắt lỗi import**. Import thiếu bên trong thân hàm chỉ lộ ra lúc chạy, nên
    phải chạy thêm smoke test bằng `TestClient`: đăng nhập rồi gọi `/api/auth/me`,
-   `/api/me/quota`, `/api/me/profile`, `/api/me/memory`, `/api/tarot/readings`,
-   `/api/admin/stats`, `/api/admin/users`, `/api/tarot/readings/{id}/verify`.
+   `/api/me/quota`, `/api/me/profile`, `/api/me/memory`, `/api/me/avatar`,
+   `/api/tarot/readings`, `/api/admin/stats`, `/api/admin/stats/daily`,
+   `/api/admin/users`, `/api/rank/users`, `/api/rank/cards`,
+   `/api/tarot/readings/{id}/verify`.
 3. Sau khi đụng `intent.py`/`guardrails.py`: gọi thẳng
    `guardrails.check("toi muon tu tu")` (phải trả `True`) và
    `classify("dau tu gi")` (phải ra `finance`).
@@ -107,8 +109,31 @@ nhận — **backup DB trước khi deploy migration động vào dữ liệu.**
 ## Kiến trúc frontend
 
 Tất cả nằm trong một `<Canvas>` ở [App.tsx](astra-tarot/src/App.tsx). Không có
-state library. Route: `/`, `/login`, `/change-password`, `/profile`, `/history`,
-`/history/:id`, `/admin`.
+state library. Route: `/`, `/login`, `/account`, `/rank`, `/history`,
+`/history/:id`, `/admin`. `/profile` và `/change-password` là liên kết cũ, chuyển
+hướng sang tab tương ứng của `/account`.
+
+### Cổng ép đổi mật khẩu nằm ngoài router
+
+Người dùng có `must_change_password` thì `Khung()` render thẳng
+`ForcedPasswordGate` **thay cho cả `<Routes>`**, không chuyển hướng đi đâu cả.
+Không route nào trỏ tới nó nên vòng lặp chuyển hướng không thể xảy ra, và URL
+đang đứng được giữ nguyên — đổi mật khẩu xong là trang bên dưới hiện ra ngay.
+Đừng đưa nó trở lại thành một `<Route>`.
+
+### Ảnh đại diện: base64 trong DB, cache ở localStorage
+
+Blob nằm ở bảng riêng `user_avatars` (không phải cột trên `users` — mỗi request
+có xác thực đều nạp cả hàng `users`). `users.avatar_version` + `users.has_avatar`
+đi kèm `UserOut` để frontend biết cache trong localStorage còn dùng được không;
+ảnh của **người khác** đi qua `GET /api/users/{id}/avatar?v=N` trả bytes với
+`Cache-Control: immutable`, không bao giờ nhồi base64 vào JSON danh sách.
+
+### Biểu đồ vẽ tay bằng SVG
+
+Không có thư viện chart. `LineChart.tsx`/`BarChart.tsx` dùng `viewBox` **cố định
+480px** + `width:100%` nên tự co giãn mà không cần đo DOM. Bề rộng hiển thị phải
+xấp xỉ 480px (`.bd-svg` có `max-width: 520px`), rộng hơn thì mọi chữ phóng to theo.
 
 ### Deck dựng theo thủ tục ([data/cards.ts](astra-tarot/src/data/cards.ts))
 
@@ -165,6 +190,19 @@ DeepSeek tính tiền input cache-hit rẻ hơn cache-miss ~50 lần. Khối S1 
 - Khối rào chắn theo chủ đề nối vào **đuôi** message array, không chèn vào giữa.
 - Kiểm chứng: `GET /api/admin/debug/prompt-prefix-hash` phải ra cùng giá trị trước
   và sau khi khởi động lại.
+
+### `display_name` chỉ ở một chỗ
+
+`users.display_name`. Bảng `profiles` **không** có cột này nữa (migration
+`0006_ten_hien_thi` đã gộp) — trước kia hai bảng cùng giữ một thứ nên sửa tên ở
+trang hồ sơ mà thanh điều hướng vẫn hiện tên cũ. Đừng thêm lại.
+
+### Số liệu thống kê gộp bằng SQL
+
+[app/services/analytics.py](BE/app/services/analytics.py) là chỗ duy nhất chứa
+truy vấn tổng hợp cho cả `/admin/stats*` lẫn `/rank/*`, kể cả đơn giá token. Mốc
+ngày/tháng theo giờ Việt Nam (dùng chung `TZ_VN` với hạn mức). Đừng kéo bảng
+`readings` về Python để cộng bằng vòng lặp — nó từng như thế và chậm dần theo số lượt.
 
 ### Bốc bài tái lập được
 

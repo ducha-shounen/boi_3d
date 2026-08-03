@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Column, DateTime, String
+from sqlalchemy import Boolean, Column, DateTime, Integer, String, text
 from sqlmodel import Field, SQLModel
 
 from app.models.base import now_utc, ts_column
@@ -43,6 +43,18 @@ class User(SQLModel, table=True):
     #   0    → khoá hẳn việc bốc bài, nhưng vẫn xem lại được lịch sử
     # Chỉ quản trị viên đổi được.
     daily_limit: int | None = Field(default=None)
+
+    # Ảnh đại diện nằm ở bảng user_avatars; đây chỉ là hai cờ nhỏ đi kèm UserOut.
+    # avatar_version TĂNG ĐƠN ĐIỆU, không bao giờ giảm — frontend cache ảnh trong
+    # localStorage và trình duyệt cache URL ảnh vĩnh viễn, nên phải có một con số
+    # đổi mỗi lần ảnh đổi thì cả hai lớp cache mới chịu tải lại.
+    avatar_version: int = Field(
+        default=0, sa_column=Column(Integer, nullable=False, server_default=text("0"))
+    )
+    has_avatar: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
 
     @property
     def is_admin(self) -> bool:

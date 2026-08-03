@@ -3,13 +3,17 @@
 // Không có tự đăng ký, nên đây là con đường duy nhất để có tài khoản mới.
 
 import { useEffect, useState, type FormEvent } from 'react'
+import { Avatar } from '../components/Avatar'
+import { StatsCharts } from '../components/StatsCharts'
 import { formatDateTimeShort } from '../lib/format'
 import {
   listUsers,
   getStats,
+  getStatsDaily,
   resetPassword,
   updateUser,
   createUser,
+  type DailyPoint,
   type Stats,
   type UserAdmin,
 } from '../lib/api'
@@ -17,15 +21,17 @@ import {
 export function AdminPage() {
   const [users, setUsers] = useState<UserAdmin[]>([])
   const [stats, setStats] = useState<Stats | null>(null)
+  const [daily, setDaily] = useState<DailyPoint[]>([])
   const [username, setUsername] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [newPassword, setNewPassword] = useState<{ u: string; p: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const load = async () => {
-    const [u, t] = await Promise.all([listUsers(), getStats()])
+    const [u, t, d] = await Promise.all([listUsers(), getStats(), getStatsDaily(30)])
     setUsers(u)
     setStats(t)
+    setDaily(d.points)
   }
 
   useEffect(() => {
@@ -104,6 +110,13 @@ export function AdminPage() {
           </p>
         )}
 
+        {stats && daily.length > 0 && (
+          <>
+            <h2 className='trang-tieu-de-phu'>30 ngày gần nhất</h2>
+            <StatsCharts daily={daily} byIntent={stats.by_intent} />
+          </>
+        )}
+
         <h2 className='trang-tieu-de-phu'>Tạo tài khoản</h2>
         <form className='qt-form' onSubmit={handleCreate}>
           <input
@@ -156,9 +169,18 @@ export function AdminPage() {
             <tbody>
               {users.map((u) => (
                 <tr key={u.id} className={u.is_active ? '' : 'qt-khoa'}>
-                  <td>
-                    {u.username}
-                    {u.display_name && <em> · {u.display_name}</em>}
+                  <td className='qt-ten'>
+                    <Avatar
+                      userId={u.id}
+                      name={u.display_name || u.username}
+                      hasAvatar={u.has_avatar}
+                      version={u.avatar_version}
+                      size={24}
+                    />
+                    <span>
+                      {u.username}
+                      {u.display_name && <em> · {u.display_name}</em>}
+                    </span>
                   </td>
                   <td>{u.role === 'admin' ? 'Quản trị' : 'Người dùng'}</td>
                   <td>{u.readings_count}</td>

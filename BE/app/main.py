@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api import admin, auth, health, history, me, tarot, tarot_stream
+from app.api import admin, auth, health, history, me, rank, tarot, tarot_stream, users
 from app.db import SessionLocal
 from app.services.user_service import bootstrap_admin
 from app.settings import settings
@@ -90,6 +90,8 @@ def create_app() -> FastAPI:
     app.include_router(tarot.router, prefix="/api")
     app.include_router(tarot_stream.router, prefix="/api")
     app.include_router(history.router, prefix="/api")
+    app.include_router(rank.router, prefix="/api")
+    app.include_router(users.router, prefix="/api")
 
     # Phục vụ frontend đã build, NẾU có. Phải gắn SAU mọi route /api, nếu không
     # catch-all sẽ nuốt hết. Cách chép dist/ vào đây: xem BE/README.md.

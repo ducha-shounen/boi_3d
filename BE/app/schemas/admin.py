@@ -38,6 +38,8 @@ class UserAdminOut(BaseModel):
     # Hạn mức thực tế đang áp dụng + số lượt đã dùng hôm nay.
     effective_daily_limit: int = 0
     used_today: int = 0
+    avatar_version: int = 0
+    has_avatar: bool = False
 
 
 class NewPasswordOut(BaseModel):
