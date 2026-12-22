@@ -37,6 +37,26 @@ export function clearPrebuiltFronts() {
   prebuilt.clear()
 }
 
+/**
+ * Đẩy texture của mặt lá dựng sẵn lên GPU, mỗi khung một tấm, trong lúc còn
+ * xáo — để dồn cả 15 tấm (3 lá × 5 map 1024×1792) vào khung trao bài thì khung
+ * đó đứng hình.
+ */
+export function UploadPrebuiltFaces() {
+  const gl = useThree((s) => s.gl)
+  const uploaded = useRef(new WeakSet<THREE.Texture>())
+  useFrame(() => {
+    for (const mat of prebuilt.values())
+      for (const tex of [mat.map, mat.emissiveMap, mat.metalnessMap, mat.roughnessMap, mat.clearcoatMap])
+        if (tex && !uploaded.current.has(tex)) {
+          uploaded.current.add(tex)
+          gl.initTexture(tex)
+          return
+        }
+  })
+  return null
+}
+
 const makeBodyMaterial = () =>
   new THREE.MeshPhysicalMaterial({
     color: 0x1a1830,
@@ -59,7 +79,9 @@ export function PrecompileCards({ start }: { start: boolean }) {
   const [done, setDone] = useState(false)
   useEffect(() => {
     if (!start || done) return
-    setDone(true)
+    // Đợi ô câu hỏi mở xong (hiệu ứng ~0.4s) rồi mới biên dịch, cho khỏi giật nó.
+    const t = setTimeout(() => setDone(true), 600)
+    return () => clearTimeout(t)
   }, [start, done])
   useEffect(() => {
     if (!done) return
@@ -75,9 +97,18 @@ export function PrecompileCards({ start }: { start: boolean }) {
     // thì vẽ thẳng ra màn hình — biên dịch cả hai. compileAsync tính program
     // đồng bộ ngay trong lời gọi nên chỉ cần gắn target quanh nó.
     const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })
+    let alive = true
     const prev = gl.getRenderTarget()
     gl.setRenderTarget(rt)
-    void gl.compileAsync(holder, camera, scene)
+    // Biên dịch xong thì vẽ thật một lần vào target: driver chỉ hoàn tất program
+    // ở lần dùng đầu, đo được ~90ms nếu để dành tới lúc trao bài.
+    void gl.compileAsync(holder, camera, scene).then(() => {
+      if (!alive) return
+      const before = gl.getRenderTarget()
+      gl.setRenderTarget(rt)
+      gl.render(holder, camera)
+      gl.setRenderTarget(before)
+    })
     gl.setRenderTarget(null)
     void gl.compileAsync(holder, camera, scene)
     gl.setRenderTarget(prev)
@@ -88,6 +119,7 @@ export function PrecompileCards({ start }: { start: boolean }) {
       if (tex) tex.image = tiny
     // Lớp sao và bốn map của mặt sau là của chung — chỉ dispose material riêng.
     return () => {
+      alive = false
       rt.dispose()
       artGeo.dispose()
       body.dispose()

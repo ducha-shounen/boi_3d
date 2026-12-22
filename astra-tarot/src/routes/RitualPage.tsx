@@ -21,7 +21,12 @@ import { Canvas } from '@react-three/fiber'
 import { OrbitControls, Environment, PerformanceMonitor } from '@react-three/drei'
 import { EffectComposer, Bloom } from '@react-three/postprocessing'
 import { CameraFraming } from '../components/CameraFraming'
-import { clearPrebuiltFronts, prebuildFront, PrecompileCards } from '../components/TarotCard'
+import {
+  clearPrebuiltFronts,
+  prebuildFront,
+  PrecompileCards,
+  UploadPrebuiltFaces,
+} from '../components/TarotCard'
 import { Ritual, type RitualPhase } from '../components/Ritual'
 import { QuestionCloud } from '../components/QuestionCloud'
 import { ReadingPanel } from '../components/ReadingPanel'
@@ -131,6 +136,7 @@ const Scene = memo(function Scene({
       />
 
       <PrecompileCards start={warmShaders} />
+      <UploadPrebuiltFaces />
       <Ritual
         phase={phase}
         runId={runId}
