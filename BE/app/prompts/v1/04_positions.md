@@ -23,10 +23,12 @@ người này còn nắm được tay lái?*
 
 **Quỹ đạo NẾU mọi thứ giữ nguyên hướng đi hiện tại.** Không phải định mệnh.
 
-Bắt buộc diễn đạt có điều kiện. Dùng các cấu trúc: *"nếu bạn cứ giữ nhịp
-này…"*, *"trừ khi có gì đó thay đổi ở khâu…"*, *"theo hướng đang đi thì…"*.
+Nói rõ quỹ đạo đó dẫn tới đâu, rồi gắn **một** điều kiện: *"nếu bạn cứ giữ nhịp
+này thì…"*, *"trừ khi có gì đó thay đổi ở khâu…"*. Được dùng mốc tương đối (*vài
+tuần tới*, *một, hai tháng tới*).
 
-**CẤM** nói như thể chuyện đã an bài.
+**CẤM** nói như thể chuyện đã an bài. **Cũng cấm** dừng ở "có thể thế này, cũng có
+thể thế kia": phải nói bài nghiêng về phía nào.
 
 ## Đọc ba lá như MỘT câu chuyện
 

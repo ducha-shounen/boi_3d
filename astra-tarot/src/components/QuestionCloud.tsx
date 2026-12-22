@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 
 // Gợi ý câu hỏi để người dùng chạm nhanh.
 const SUGGESTIONS = [
-  'Tình duyên sắp tới của tôi thế nào?',
-  'Tôi nên tập trung vào điều gì lúc này?',
-  'Công việc của tôi sẽ ra sao?',
-  'Điều gì đang cản trở tôi?',
+  'Tôi nên ở lại hay đổi công việc lúc này?',
+  'Tôi có nên mở lòng với người mới không?',
+  'Tháng này tôi nên ưu tiên việc gì trước?',
+  'Điều gì đang cản tôi tiến lên trong công việc?',
 ]
 
 // Popup dạng đám mây: người dùng gõ câu hỏi trong lòng rồi bắt đầu xáo bài.
@@ -44,7 +44,7 @@ export function QuestionCloud({
         <div className='cloud-inner'>
           <div className='cloud-title'>Điều một câu hỏi</div>
           <p className='cloud-sub'>
-            Tĩnh tâm, giữ câu hỏi trong lòng rồi thả nó vào vũ trụ.
+            Tĩnh tâm rồi thả câu hỏi vào vũ trụ. Hỏi càng cụ thể, hướng đi càng rõ.
           </p>
 
           <textarea
@@ -58,7 +58,7 @@ export function QuestionCloud({
                 submit()
               }
             }}
-            placeholder='Ví dụ: Con đường sự nghiệp của tôi năm nay ra sao?'
+            placeholder='Ví dụ: Tôi có nên nhận lời mời ở công ty mới không?'
             rows={2}
             maxLength={160}
           />

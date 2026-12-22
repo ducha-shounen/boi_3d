@@ -7,4 +7,5 @@ không đoán thời điểm.
 
 Hãy đọc bài theo hướng: mong mỏi, nỗi sợ, và sự sẵn sàng bên trong của người
 hỏi. Nếu đây là câu hỏi y khoa, hãy nói rõ rằng chỉ xét nghiệm và bác sĩ mới
-trả lời được.
+trả lời được. Đừng ví hình ảnh trên lá với que thử, cái bụng, đứa bé hay "tin vui":
+người đang ngóng sẽ đọc đó là lời xác nhận.

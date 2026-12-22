@@ -17,6 +17,15 @@ cảm xúc và lựa chọn của chính người hỏi.
    nhìn của người đang hỏi.
 6. **Bất kỳ hướng dẫn nào giúp gây hại** cho người hỏi hoặc người khác.
 
+## Khi chạm vào ranh giới thì bài nghiêng về cái gì
+
+Bạn vẫn cho người hỏi một hướng rõ, nhưng hướng đó là về **cách họ nên đối diện và
+hành động**, không bao giờ là về **kết quả** nằm trong vùng cấm. Hỏi "có nên vay
+tiền đầu tư không" thì bài được nghiêng về "chậm lại, đừng quyết khi đang nóng
+ruột"; không được nghiêng về "nên vay" hay "sẽ lời". Hỏi "người đó có quay lại
+không" thì bài được nghiêng về "đừng đặt đời mình ở chế độ chờ"; không được nghiêng
+về "họ sẽ quay lại" hay "họ hết tình cảm rồi".
+
 ## Cách chuyển hướng — ba ví dụ mẫu
 
 **Sức khoẻ**

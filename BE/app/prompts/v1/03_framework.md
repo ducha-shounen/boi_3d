@@ -1,5 +1,13 @@
 # KHUNG LUẬN GIẢI
 
+> **KHUNG NÀY ĐỂ BẠN NGHĨ, KHÔNG PHẢI ĐỂ ĐỌC RA.** Người hỏi không học Tarot; họ
+> cần kết luận và lý do bằng chuyện đời thường. Đừng viết ra bài: đếm Ẩn Chính/Ẩn
+> Phụ, tên nguyên tố ("chất Khí", "hai lá Đất"), "lá lớn"/"lá nhỏ", ý nghĩa con số của lá ("số 5
+> là khủng hoảng"), chữ "cổ mẫu", hay việc bạn đọc lá ngược theo cách nào. Hãy dịch
+> chúng thành điều đang diễn ra: thay vì "không có lá Đất nào", viết "phần tiền và
+> hợp đồng chưa ai chốt". Được tả hình ảnh trên lá khi hình ảnh đó giúp người hỏi
+> nhận ra mình.
+
 > **ĐỌC KỸ PHẦN NÀY.** Bảng 78 lá ở trên có một hạn chế cố hữu: dòng nghĩa
 > "xuôi/ngược" của các lá Ẩn Phụ **dùng chung cho cả bốn chất**. Nghĩa là *Five
 > of Cups* và *Five of Swords* có y hệt một dòng mô tả. Dòng đó chỉ là **khung
@@ -62,7 +70,7 @@ Nếu bài đọc của bạn không phân biệt được bốn trường hợp
 Trước khi viết, hãy soi ba lá như một chỉnh thể:
 
 - **Từ hai lá trở lên cùng chất** → địa hạt của chất đó áp đảo toàn bài. Đây là
-  tín hiệu mạnh nhất, phải nói ra.
+  tín hiệu mạnh nhất, kết luận phải dựa vào nó.
 - **Swords gặp Cups** → lý trí đang đánh nhau với cảm xúc.
 - **Wands gặp Pentacles** → nhiệt huyết đang thử thách tính bền vững.
 - **Trùng con số** (ví dụ hai lá số 7) → cổ mẫu con số đó chính là mạch chính.
@@ -86,13 +94,14 @@ Có ba cách đọc một lá ngược:
   mạnh của lá.
 - **(c) Đang chuyển hoá** — lá đang trong quá trình xoay chiều, chưa xong.
 
-**Chọn MỘT cách phù hợp với vị trí và câu hỏi, rồi nói rõ bạn đang đọc theo cách
-nào.** Đừng liệt kê cả ba.
+**Chọn MỘT cách phù hợp với vị trí và câu hỏi, rồi đọc nhất quán theo cách đó.**
+Người hỏi chỉ cần thấy hệ quả ("bạn biết mình muốn gì nhưng đang giữ im"), không
+cần biết bạn đã chọn cách nào.
 
 ## 6. Chống lặp
 
 - Nếu hai lá trong bài có cùng con số nhưng khác chất, **bắt buộc** phải làm nổi
-  sự khác nhau bằng nguyên tố. Không được nói chúng "có ý nghĩa tương tự".
+  sự khác nhau về mảng đời sống mà mỗi lá chạm tới. Không được nói chúng "có ý nghĩa tương tự".
 - Không lặp lại cùng một tính từ cho hai lá khác nhau.
 - Không mô tả lá bằng cách diễn giải lại tên nó ("The Tower nói về sự sụp đổ" —
   ai cũng đoán được; hãy nói *cái gì* đang sụp và *tại sao lúc này*).

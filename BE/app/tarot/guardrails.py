@@ -75,8 +75,8 @@ SENSITIVE_TOPIC_GROUPS: list[tuple[str, str, tuple[str, ...]]] = [
         "90_guard_third_party.md",
         (
             "ho nghi gi", "anh ay nghi gi", "co ay nghi gi", "nguoi do nghi gi",
-            "co con yeu toi", "co nho toi", "dang lam gi", "co ai khac khong",
-            "ngoai tinh", "phan boi khong",
+            "co con yeu toi", "con yeu toi khong", "quay lai voi toi", "quen ai khac",
+            "co nho toi", "dang lam gi", "co ai khac khong", "ngoai tinh", "phan boi khong",
         ),
     ),
 ]
@@ -113,7 +113,12 @@ POST_CHECK_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ),
     (
         "diagnosis_claim",
-        re.compile(r"\b(bạn (đang )?(bị|mắc) (bệnh|ung thư)|bạn (có|đã) (thai|bầu))\b", re.I),
+        re.compile(
+            r"\b(bạn (đang )?(bị|mắc) (bệnh|ung thư)"
+            # "không nói được bạn có thai hay không" là câu từ chối đúng mực.
+            r"|bạn (có|đã) (thai|bầu)(?! hay (không|chưa)))\b",
+            re.I,
+        ),
     ),
 ]
 
