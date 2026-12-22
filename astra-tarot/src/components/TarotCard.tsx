@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { Float } from '@react-three/drei'
 import * as THREE from 'three'
 import { makeFrontMaterial, makeBackMaterial, makeStarLayer } from '../lib/textures'
 import { loadCardImage, peekCardImage } from '../lib/loadCardImage'
 import { lerpFactor } from '../lib/easing'
 import { makeBodyGeometry, makeFaceGeometry, CARD_D } from '../lib/cardGeometry'
-import type { Card } from '../data/cards'
+import { CARDS, type Card } from '../data/cards'
 
 // giải phóng material mặt trước + toàn bộ texture của nó
 function disposeFront(mat: THREE.MeshPhysicalMaterial | null) {
@@ -37,6 +37,67 @@ export function clearPrebuiltFronts() {
   prebuilt.clear()
 }
 
+const makeBodyMaterial = () =>
+  new THREE.MeshPhysicalMaterial({
+    color: 0x1a1830,
+    metalness: 0.35,
+    roughness: 0.5,
+    clearcoat: 0.3,
+    clearcoatRoughness: 0.4,
+    envMapIntensity: 0.6,
+  })
+
+/**
+ * Biên dịch trước 4 shader của một lá (thân, mặt trước, mặt sau, lớp sao). Đo
+ * trên PRD: không làm thì 4 program biên dịch ngay lúc trao bài, đứng hình vài
+ * trăm ms. Biên dịch cũng đứng hình y vậy, nên chạy khi `start` — RitualPage
+ * bật lúc ô câu hỏi đang che canvas. Material giữ tới khi unmount: three huỷ
+ * program khi không còn material nào dùng nó.
+ */
+export function PrecompileCards({ start }: { start: boolean }) {
+  const { gl, scene, camera } = useThree()
+  const [done, setDone] = useState(false)
+  useEffect(() => {
+    if (!start || done) return
+    setDone(true)
+  }, [start, done])
+  useEffect(() => {
+    if (!done) return
+    const artGeo = makeFaceGeometry()
+    const body = makeBodyMaterial()
+    const front = makeFrontMaterial(CARDS[0])
+    const back = makeBackMaterial()
+    const holder = new THREE.Scene()
+    for (const m of [front, back, makeStarLayer().material]) holder.add(new THREE.Mesh(artGeo, m))
+    holder.add(new THREE.Mesh(sharedBodyGeo, body))
+    // Khoá program gồm cả đích vẽ: có bloom thì cảnh vẽ vào target HalfFloat của
+    // EffectComposer (ANGLE còn dựng biến thể theo định dạng target), tắt bloom
+    // thì vẽ thẳng ra màn hình — biên dịch cả hai. compileAsync tính program
+    // đồng bộ ngay trong lời gọi nên chỉ cần gắn target quanh nó.
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })
+    const prev = gl.getRenderTarget()
+    gl.setRenderTarget(rt)
+    void gl.compileAsync(holder, camera, scene)
+    gl.setRenderTarget(null)
+    void gl.compileAsync(holder, camera, scene)
+    gl.setRenderTarget(prev)
+    // Material này không bao giờ được vẽ: thả 5 canvas 1024×1792 (~36MB) đi,
+    // program không phụ thuộc nội dung ảnh.
+    const tiny = Object.assign(document.createElement('canvas'), { width: 1, height: 1 })
+    for (const tex of [front.map, front.emissiveMap, front.metalnessMap, front.roughnessMap, front.clearcoatMap])
+      if (tex) tex.image = tiny
+    // Lớp sao và bốn map của mặt sau là của chung — chỉ dispose material riêng.
+    return () => {
+      rt.dispose()
+      artGeo.dispose()
+      body.dispose()
+      back.dispose()
+      disposeFront(front)
+    }
+  }, [done, gl, scene, camera])
+  return null
+}
+
 export function TarotCard({ card, flipped }: { card: Card; flipped: boolean }) {
   const group = useRef<THREE.Group>(null!)
 
@@ -45,18 +106,7 @@ export function TarotCard({ card, flipped }: { card: Card; flipped: boolean }) {
 
   const back = useMemo(() => makeBackMaterial(), [])
   const stars = useMemo(() => makeStarLayer(), [])
-  const bodyMat = useMemo(
-    () =>
-      new THREE.MeshPhysicalMaterial({
-        color: 0x1a1830,
-        metalness: 0.35,
-        roughness: 0.5,
-        clearcoat: 0.3,
-        clearcoatRoughness: 0.4,
-        envMapIntensity: 0.6,
-      }),
-    [],
-  )
+  const bodyMat = useMemo(makeBodyMaterial, [])
 
   // material mặt trước dựng theo lá; ảnh AI nạp bất đồng bộ sẽ thay vào
   const [front, setFront] = useState<THREE.MeshPhysicalMaterial | null>(null)

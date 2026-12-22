@@ -21,7 +21,7 @@ import { Canvas } from '@react-three/fiber'
 import { OrbitControls, Environment, PerformanceMonitor } from '@react-three/drei'
 import { EffectComposer, Bloom } from '@react-three/postprocessing'
 import { CameraFraming } from '../components/CameraFraming'
-import { clearPrebuiltFronts, prebuildFront } from '../components/TarotCard'
+import { clearPrebuiltFronts, prebuildFront, PrecompileCards } from '../components/TarotCard'
 import { Ritual, type RitualPhase } from '../components/Ritual'
 import { QuestionCloud } from '../components/QuestionCloud'
 import { ReadingPanel } from '../components/ReadingPanel'
@@ -74,6 +74,7 @@ const whenIdle = (f: () => void) =>
 type SceneProps = Omit<ComponentProps<typeof Ritual>, 'onMove'> & {
   isMobile: boolean
   isDealing: boolean
+  warmShaders: boolean
 }
 
 // memo + handler ổn định: chữ SSE chảy về hàng chục lần mỗi giây và mỗi lần là
@@ -81,6 +82,7 @@ type SceneProps = Omit<ComponentProps<typeof Ritual>, 'onMove'> & {
 const Scene = memo(function Scene({
   isMobile,
   isDealing,
+  warmShaders,
   phase,
   runId,
   draws,
@@ -128,6 +130,7 @@ const Scene = memo(function Scene({
         singleCardMode={isMobile && isDealing}
       />
 
+      <PrecompileCards start={warmShaders} />
       <Ritual
         phase={phase}
         runId={runId}
@@ -496,6 +499,7 @@ export function RitualPage() {
       <Scene
         isMobile={isMobile}
         isDealing={isDealing}
+        warmShaders={askOpen}
         phase={phase}
         runId={runId}
         draws={draws}
