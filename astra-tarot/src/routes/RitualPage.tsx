@@ -398,8 +398,16 @@ export function RitualPage() {
           const newDraws = toDraws(result.cards)
           // Nạp ảnh ba lá ngay bây giờ (~5s trước lúc trao bài) rồi dựng sẵn mặt
           // lá lúc trình duyệt rảnh, mỗi lá một lượt cho khỏi dồn khung hình.
+          // Bỏ lượt / rời trang trước khi kịp dựng thì thôi: cleanup() đã dọn bộ
+          // đệm, dựng thêm lúc đó là ~36MB canvas mỗi lá nằm chết tới lượt sau.
+          const runSignal = abort.current?.signal
           newDraws.forEach(
-            (d) => void loadCardImage(d.card.id).then(() => whenIdle(() => prebuildFront(d.card))),
+            (d) =>
+              void loadCardImage(d.card.id).then(() =>
+                whenIdle(() => {
+                  if (!runSignal?.aborted) prebuildFront(d.card)
+                }),
+              ),
           )
           datDraws(newDraws)
           setReadingId(result.reading_id)
