@@ -243,7 +243,7 @@ async def update_rolling_summary(session: AsyncSession, user_id) -> bool:
             log.warning("Không tóm tắt được ký ức, để lần sau chạy bù.")
             return False
 
-        text = (result.text or "").strip()[:MAX_SUMMARY_LENGTH]
+        text = _trim_to_sentence((result.text or "").strip())
         if not text:
             return False
 
@@ -263,6 +263,14 @@ async def update_rolling_summary(session: AsyncSession, user_id) -> bool:
             log.info("Đã cập nhật ký ức cho user %s (%d lượt)", user_id, len(turns))
             return True
     return False
+
+
+def _trim_to_sentence(text: str) -> str:
+    if len(text) <= MAX_SUMMARY_LENGTH:
+        return text
+    head = text[:MAX_SUMMARY_LENGTH]
+    end = max(head.rfind(c) for c in ".;\n")
+    return head[: end + 1].strip() if end > 0 else head
 
 
 async def _collect_new_turns(

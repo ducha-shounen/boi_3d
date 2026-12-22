@@ -27,4 +27,4 @@ export const INTENT_LABELS: Record<string, string> = {
 }
 
 export const labelIntent = (key: string) => INTENT_LABELS[key] ?? key
-export const labelTopic = (key: string) => TOPIC_LABELS[key] ?? key
+export const labelTopic = (key: string) => TOPIC_LABELS[key] ?? INTENT_LABELS[key] ?? key
