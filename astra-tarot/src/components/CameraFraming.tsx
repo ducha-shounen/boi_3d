@@ -3,7 +3,7 @@
 
 import { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import type { PerspectiveCamera } from 'three'
+import { Vector3, type PerspectiveCamera } from 'three'
 import { lerpFactor } from '../lib/easing'
 
 // Bề ngang (đơn vị world) cần thấy để 3 lá + lề không bị cắt.
@@ -14,14 +14,19 @@ const Z_DEFAULT = 8.4
 // Mobile chỉ có một lá ở giữa nên cần ít bề ngang hơn hẳn.
 const SINGLE_CARD_WIDTH = 2.5
 const PAN_SPEED = 2.6
+const FRONT = new Vector3(0, 0, 1)
+const dir = new Vector3()
 
 export function CameraFraming({
   isDealing,
   singleCardMode = false,
+  recenter = false,
 }: {
   isDealing: boolean
   /** Mobile: chỉ một lá ở giữa, hai lá kia nép sang bên làm nền. */
   singleCardMode?: boolean
+  /** Đưa camera về nhìn thẳng — dùng khi đã tắt OrbitControls, người dùng không tự xoay về được. */
+  recenter?: boolean
 }) {
   const camera = useThree((s) => s.camera) as PerspectiveCamera
   const size = useThree((s) => s.size)
@@ -65,13 +70,25 @@ export function CameraFraming({
       return
     }
 
+    dir.copy(camera.position).divideScalar(currentDistance)
+    const aligned = !recenter || dir.dot(FRONT) > 0.99995
+
     // Tới nơi thì BUÔNG HẲN camera ra, nếu không mỗi khung hình lại kéo nó về
     // và người dùng không xoay nổi bằng OrbitControls.
-    if (Math.abs(d - currentDistance) < 0.004) return
+    if (aligned && Math.abs(d - currentDistance) < 0.004) return
 
+    const f = lerpFactor(delta, PAN_SPEED)
+    const next = currentDistance + (d - currentDistance) * f
+    if (recenter) {
+      // Ngay sau lưng bộ bài thì lerp ra vectơ 0, đẩy lệch sang một bên trước.
+      if (dir.z < -0.999) dir.x += 0.01
+      dir.lerp(FRONT, aligned ? 1 : f).normalize()
+      camera.position.copy(dir).multiplyScalar(next)
+      camera.lookAt(0, 0, 0)
+      return
+    }
     // Co giãn theo VECTƠ chứ không gán thẳng z: giữ nguyên hướng nhìn người
     // dùng đã xoay tới, chỉ đổi khoảng cách.
-    const next = currentDistance + (d - currentDistance) * lerpFactor(delta, PAN_SPEED)
     camera.position.multiplyScalar(next / currentDistance)
   })
 

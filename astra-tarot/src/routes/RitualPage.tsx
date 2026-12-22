@@ -133,6 +133,7 @@ const Scene = memo(function Scene({
       <CameraFraming
         isDealing={isDealing}
         singleCardMode={isMobile && isDealing}
+        recenter={isMobile && phase !== 'home'}
       />
 
       <PrecompileCards start={warmShaders} />
