@@ -2,7 +2,7 @@
 // gửi được GET và không đặt được header Authorization, còn nhét token vào query
 // string thì rò vào access log của mọi proxy trên đường đi.
 
-import { API_BASE, getToken } from './http'
+import { apiFetch } from './http'
 
 export type SSEEvent = { event: string; data: unknown }
 
@@ -45,15 +45,9 @@ export async function* streamSSE(
   options: StreamOptions = {},
 ): AsyncGenerator<SSEEvent> {
   const { method = 'GET', body, signal } = options
-  const headers = new Headers({ Accept: 'text/event-stream' })
-  const token = getToken()
-  if (token) headers.set('Authorization', `Bearer ${token}`)
-  if (body !== undefined) headers.set('Content-Type', 'application/json')
-
-  const res = await fetch(`${API_BASE}${path}`, {
+  const res = await apiFetch(path, {
     method,
-    headers,
-    credentials: 'include',
+    headers: { Accept: 'text/event-stream' },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal,
   })

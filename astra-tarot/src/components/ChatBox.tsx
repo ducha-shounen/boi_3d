@@ -3,10 +3,10 @@
 //
 // Chỉ là RUỘT của khung hội thoại; phần nút nổi và đóng/mở nằm ở ChatButton.
 
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Markdown } from './Markdown'
 import { useStickToBottom } from '../lib/useStickToBottom'
-import { streamFollowUp } from '../lib/api'
+import { getReadingDetail, streamFollowUp } from '../lib/api'
 
 const BOTTOM_THRESHOLD_PX = 50
 
@@ -22,6 +22,24 @@ export function ChatBox({ readingId }: { readingId: string }) {
     threshold: BOTTOM_THRESHOLD_PX,
     initial: true,
   })
+
+  // Nạp những câu đã hỏi ở lần xem trước. Ghép vào ĐẦU: người dùng có thể đã
+  // kịp gửi câu mới trong lúc chờ.
+  useEffect(() => {
+    let isStale = false
+    getReadingDetail(readingId)
+      .then((detail) => {
+        if (isStale) return
+        const past = detail.messages
+          .filter((m) => m.phase === 'chat')
+          .map((m): ChatTurn => ({ role: m.role === 'user' ? 'toi' : 'bai', content: m.content }))
+        setHistory((s) => [...past, ...s])
+      })
+      .catch(() => {})
+    return () => {
+      isStale = true
+    }
+  }, [readingId])
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()

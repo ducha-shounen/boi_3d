@@ -2,17 +2,23 @@
 
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { ChatButton } from '../components/ChatButton'
 import { Markdown } from '../components/Markdown'
+import { useAuth } from '../lib/auth'
+import { clearCurrentReading, loadCurrentReading } from '../lib/currentReading'
 import { formatDateTime } from '../lib/format'
 import {
   getReadingDetail,
   getHistory,
   deleteReading,
+  streamInterpretation,
+  streamOpening,
   type ReadingDetail,
   type ReadingSummary,
 } from '../lib/api'
 
 export function HistoryPage() {
+  const { user } = useAuth()
   const [items, setItems] = useState<ReadingSummary[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
   const [isLoading, setLoading] = useState(true)
@@ -31,6 +37,7 @@ export function HistoryPage() {
   const handleDelete = async (id: string) => {
     if (!confirm('Xoá lượt này? Không khôi phục lại được.')) return
     await deleteReading(id)
+    if (user && loadCurrentReading(user.id)?.readingId === id) clearCurrentReading(user.id)
     setItems((s) => s.filter((x) => x.id !== id))
   }
 
@@ -87,18 +94,65 @@ export function ReadingDetailPage() {
   const { id } = useParams<{ id: string }>()
   const [r, setDetail] = useState<ReadingDetail | null>(null)
 
-  useEffect(() => {
-    if (id) void getReadingDetail(id).then(setDetail)
-  }, [id])
+  // Chữ của pha đang được viết tiếp; null = không có gì dở dang.
+  const [live, setLive] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
+  useEffect(() => {
+    if (!id) return
+    const abort = new AbortController()
+
+    // Lượt bị bỏ dở trước khi có luận giải thì viết nốt ngay khi mở lại.
+    const open = async () => {
+      let detail = await getReadingDetail(id)
+      for (const [phase, stream] of [
+        ['opening', streamOpening],
+        ['interpretation', streamInterpretation],
+      ] as const) {
+        if (abort.signal.aborted) return
+        setDetail(detail)
+        if (detail.messages.some((m) => m.phase === phase)) continue
+
+        let failed = false
+        setLive('')
+        await stream(
+          id,
+          {
+            onChunk: (d) => setLive((s) => (s ?? '') + d),
+            onError: (m) => {
+              failed = true
+              setError(m)
+            },
+          },
+          abort.signal,
+        )
+        if (failed || abort.signal.aborted) return
+        detail = await getReadingDetail(id)
+      }
+      if (abort.signal.aborted) return
+      setDetail(detail)
+      setLive(null)
+    }
+
+    open().catch((err) => {
+      if (!abort.signal.aborted) {
+        setError(err instanceof Error ? err.message : 'Không mở được lượt này.')
+      }
+    })
+    return () => abort.abort()
+  }, [id])
 
   if (!r) {
     return (
       <div className='trang'>
         <div className='trang-trong'>
-          <div className='summary-waiting'>
-            <span className='orbit' /> Đang mở lại lượt bài…
-          </div>
+          {error ? (
+            <div className='bao-loi trong-panel'>{error}</div>
+          ) : (
+            <div className='summary-waiting'>
+              <span className='orbit' /> Đang mở lại lượt bài…
+            </div>
+          )}
         </div>
       </div>
     )
@@ -137,7 +191,27 @@ export function ReadingDetailPage() {
               )}
             </div>
           ))}
+          {live !== null &&
+            (live ? (
+              <div className='luan-giai'>
+                <Markdown text={live} />
+              </div>
+            ) : (
+              !error && (
+                <div className='summary-waiting'>
+                  <span className='orbit' /> Đang viết nốt bài luận giải…
+                </div>
+              )
+            ))}
+          {error && <div className='bao-loi trong-panel'>{error}</div>}
         </div>
+
+        {live === null && r.messages.some((m) => m.phase === 'interpretation') && (
+          <>
+            <div className='doc-bai-chan-chat' />
+            <ChatButton readingId={r.id} />
+          </>
+        )}
       </div>
     </div>
   )

@@ -146,6 +146,20 @@ async function chay(
   generator: AsyncGenerator<SSEEvent>,
   handlers: StreamHandlers,
 ): Promise<void> {
+  try {
+    await dispatch(generator, handlers)
+  } catch (err) {
+    // Tự huỷ khi rời trang thì im lặng; rớt mạng thì phải báo, nếu không con
+    // trỏ cứ nhấp nháy mãi.
+    if ((err as { name?: string } | null)?.name === 'AbortError') return
+    handlers.onError?.('Mất kết nối giữa chừng. Tải lại trang để xem tiếp nhé.')
+  }
+}
+
+async function dispatch(
+  generator: AsyncGenerator<SSEEvent>,
+  handlers: StreamHandlers,
+): Promise<void> {
   for await (const event of generator) {
     const d = event.data as Record<string, never>
     switch (event.event) {

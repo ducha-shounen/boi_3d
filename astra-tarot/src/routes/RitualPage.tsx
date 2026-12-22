@@ -35,6 +35,12 @@ import { CardIndicator, useHorizontalSwipe } from '../components/CardSwipeNav'
 import { OpenReadingButton } from '../components/OpenReadingButton'
 import { startCapture, stopCapture, getEntropy } from '../lib/entropy'
 import { loadCardImage } from '../lib/loadCardImage'
+import { useAuth } from '../lib/auth'
+import {
+  clearCurrentReading,
+  loadCurrentReading,
+  saveCurrentReading,
+} from '../lib/currentReading'
 import {
   drawCards,
   getQuota,
@@ -197,12 +203,19 @@ const Scene = memo(function Scene({
 
 export function RitualPage() {
   const [isMobile] = useState(isMobileDevice)
-  const [phase, setPhase] = useState<RitualPhase>('home')
+  const { user } = useAuth()
+  const userId = user?.id ?? ''
+  // Rời trang rồi quay lại: vào thẳng pha kết quả, ba lá tự bay ra chỗ cũ. Không
+  // qua 'dealing' để chữ và ô hỏi khỏi phải chờ cảnh 3D tải xong sau F5.
+  const [restored] = useState(() => loadCurrentReading(userId))
+  const [phase, setPhase] = useState<RitualPhase>(restored ? 'result' : 'home')
   const [askOpen, setAskOpen] = useState(false)
   const [runId, setRunId] = useState(0)
-  const [question, setQuestion] = useState('')
-  const [draws, setDraws] = useState<Draw[] | null>(null)
-  const [readingId, setReadingId] = useState<string | null>(null)
+  const [question, setQuestion] = useState(restored?.question ?? '')
+  const [draws, setDraws] = useState<Draw[] | null>(() =>
+    restored ? toDraws(restored.cards) : null,
+  )
+  const [readingId, setReadingId] = useState<string | null>(restored?.readingId ?? null)
 
   const [opening, setOpening] = useState('')
   const [interpretation, setInterpretation] = useState('')
@@ -223,7 +236,7 @@ export function RitualPage() {
   useEffect(loadQuota, [loadQuota])
 
   const landed = useRef(0)
-  const hasDealt = useRef(false)
+  const hasDealt = useRef(restored !== null)
   // `onShuffleComplete` chạy trong useFrame nên phải đọc lá qua ref — state
   // đóng băng trong callback sẽ luôn là null của lượt vừa bắt đầu.
   const drawsRef = useRef<Draw[] | null>(null)
@@ -312,6 +325,15 @@ export function RitualPage() {
     )
   }, [])
 
+  // Chữ cũng lấy lại qua luồng: server phát lại bản đã lưu, hoặc cho nghe tiếp
+  // bài đang viết dở.
+  useEffect(() => {
+    if (!restored) return
+    abort.current = new AbortController()
+    openedStreams.current.clear()
+    openOpeningStream(restored.readingId)
+  }, [restored, openOpeningStream])
+
   const openInterpretationStream = useCallback((readingId: string) => {
     const key = `${readingId}:luan_giai`
     if (openedStreams.current.has(key)) return
@@ -355,6 +377,7 @@ export function RitualPage() {
   const startRun = useCallback(
     (question: string) => {
       cleanup()
+      clearCurrentReading(userId)
       abort.current = new AbortController()
       openedStreams.current.clear()
 
@@ -412,6 +435,11 @@ export function RitualPage() {
           )
           datDraws(newDraws)
           setReadingId(result.reading_id)
+          saveCurrentReading(userId, {
+            readingId: result.reading_id,
+            question,
+            cards: result.cards,
+          })
           openOpeningStream(result.reading_id)
           loadQuota()
           moLuoiAnToan()
@@ -440,7 +468,7 @@ export function RitualPage() {
         }
       }, ENTROPY_WINDOW_MS)
     },
-    [cleanup, openOpeningStream, datDraws, moLuoiAnToan, loadQuota],
+    [cleanup, openOpeningStream, datDraws, moLuoiAnToan, loadQuota, userId],
   )
 
   const handleLanded = useCallback(() => {
@@ -478,6 +506,7 @@ export function RitualPage() {
 
   const restart = useCallback(() => {
     cleanup()
+    clearCurrentReading(userId)
     hasDealt.current = false
     setPhase('home')
     datDraws(null)
@@ -491,7 +520,7 @@ export function RitualPage() {
     setInterpretationDone(false)
     setVongCho(0)
     openedStreams.current.clear()
-  }, [cleanup, datDraws])
+  }, [cleanup, datDraws, userId])
 
   const previewedReading: Reading | null = draws
     ? previewReading(question, draws)

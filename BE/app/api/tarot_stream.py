@@ -6,6 +6,9 @@ gửi ping mỗi 15s và tự đặt `Cache-Control: no-cache` + `X-Accel-Buffer
 Khai mở và luận giải là GET và IDEMPOTENT: nếu lượt lời của pha đó đã có thì
 phát lại bản đã lưu, không gọi lại DeepSeek. Bắt buộc, vì StrictMode của React
 mount useEffect hai lần ở dev và người dùng có thể F5.
+
+Việc gọi model chạy trong task RIÊNG, tách khỏi request: người dùng chuyển trang
+giữa chừng thì bài vẫn được viết và lưu trọn. Request chỉ là người nghe.
 """
 
 import asyncio
@@ -20,6 +23,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from app.ai.deepseek import DeepSeekError, stream_chat
 from app.core.deps import ActiveUser, DbSession
+from app.db import SessionLocal
 from app.models.message import PHASE_CHAT, PHASE_OPENING, PHASE_INTERPRETATION
 from app.models.reading import Reading
 from app.schemas.tarot import FollowupIn, MessageOut
@@ -119,14 +123,12 @@ async def _generate(
                     usage = json.loads(chunk)
                 except json.JSONDecodeError:
                     usage = {}
-    except asyncio.CancelledError:
-        # Client đóng tab giữa chừng. Vẫn lưu phần đã sinh để lần sau phát lại
-        # được, thay vì phải trả tiền sinh lại từ đầu.
-        await _persist("client_disconnect")
-        raise
     except DeepSeekError as exc:
         log.warning("DeepSeek lỗi ở pha %s: %s", phase, exc)
-        await _persist("error")
+        # Khai mở/luận giải dở dang mà lưu lại thì lần sau sẽ bị phát lại y như
+        # bản hoàn chỉnh. Bỏ đi để mở lại là được viết mới.
+        if phase == PHASE_CHAT:
+            await _persist("error")
         yield _event("error", {"code": "deepseek", "message": exc.message})
         return
 
@@ -154,14 +156,79 @@ async def _generate(
     )
 
 
+class _Job:
+    """Một lượt sinh chữ đang chạy nền; ai vào sau cũng nghe lại được từ đầu."""
+
+    def __init__(self) -> None:
+        self._events: list[ServerSentEvent] = []
+        self._finished = False
+        self._changed = asyncio.Event()
+
+    def _notify(self) -> None:
+        self._changed.set()
+        self._changed = asyncio.Event()
+
+    async def run(self, reading_id: uuid.UUID, phase: str, question: str | None) -> None:
+        try:
+            # Session của request đóng ngay khi client rời đi nên không dùng được.
+            async with SessionLocal() as session:
+                reading = await session.get(Reading, reading_id)
+                async for event in _generate(session, reading, phase, question):
+                    self._events.append(event)
+                    self._notify()
+        except Exception:
+            log.exception("Lượt lời pha %s hỏng giữa chừng", phase)
+            self._events.append(
+                _event("error", {"code": "internal", "message": "Vũ trụ đang bận, thử lại nhé."})
+            )
+        finally:
+            self._finished = True
+            self._notify()
+
+    async def follow(self) -> AsyncIterator[ServerSentEvent]:
+        i = 0
+        while True:
+            while i < len(self._events):
+                yield self._events[i]
+                i += 1
+            if self._finished:
+                return
+            await self._changed.wait()
+
+
+# Khai mở/luận giải đang chạy, theo (reading_id, pha): quay lại giữa chừng thì
+# nghe tiếp đúng lượt đó thay vì gọi model lần nữa.
+# shortcut: chỉ biết các lượt trong cùng tiến trình, chạy nhiều replica mà thấy
+# sinh trùng thì chuyển sang khoá tư vấn Postgres.
+_jobs: dict[tuple[uuid.UUID, str], _Job] = {}
+# asyncio chỉ giữ tham chiếu yếu tới task.
+_tasks: set[asyncio.Task] = set()
+
+
+def _start_job(reading_id: uuid.UUID, phase: str, question: str | None) -> _Job:
+    job = _Job()
+    task = asyncio.create_task(job.run(reading_id, phase, question))
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+    if phase != PHASE_CHAT:
+        key = (reading_id, phase)
+        _jobs[key] = job
+        task.add_done_callback(lambda _: _jobs.pop(key, None))
+    return job
+
+
 async def _stream(session, reading: Reading, phase: str, question: str | None = None):
-    if phase in (PHASE_OPENING, PHASE_INTERPRETATION):
+    key = (reading.id, phase)
+    if phase != PHASE_CHAT and key not in _jobs:
         existing = await rs.find_existing_answer(session, reading.id, phase)
         if existing is not None:
             async for event in _replay(existing, phase):
                 yield event
             return
-    async for event in _generate(session, reading, phase, question):
+    # Trả kết nối về pool: từ đây request chỉ ngồi nghe, có khi cả phút.
+    await session.commit()
+    job = _jobs.get(key) or _start_job(reading.id, phase, question)
+    async for event in job.follow():
         yield event
 
 
