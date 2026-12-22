@@ -52,7 +52,9 @@ export function PrecompileCardFace({ card, keep }: { card: Card | null; keep: bo
     // cảnh vẽ vào render target của EffectComposer, tắt bloom thì vẽ thẳng ra
     // màn hình — biên dịch cả hai. compileAsync tính program đồng bộ ngay trong
     // lời gọi nên chỉ cần gắn target quanh nó.
-    const rt = new THREE.WebGLRenderTarget(1, 1)
+    // HalfFloat như target của EffectComposer: ANGLE (D3D) dựng biến thể shader
+    // theo định dạng đích vẽ, lệch định dạng là nó biên dịch lại lúc vẽ thật.
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })
     const prev = gl.getRenderTarget()
     gl.setRenderTarget(rt)
     void gl.compileAsync(holder, camera, scene)
