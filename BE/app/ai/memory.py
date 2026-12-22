@@ -273,6 +273,13 @@ def _trim_to_sentence(text: str) -> str:
     return head[: end + 1].strip() if end > 0 else head
 
 
+def _advice_excerpt(interpretation: str) -> str:
+    """Hướng chủ đạo ở đầu bài và bước tiếp theo ở cuối; bài cũ không có mục cuối."""
+    head = interpretation[:400]
+    _, heading, step = interpretation[400:].partition("### Bước tiếp theo")
+    return f"{head}\n{heading}{step[:400]}" if heading else head
+
+
 async def _collect_new_turns(
     session: AsyncSession, user_id, watermark: datetime | None
 ) -> tuple[list[dict[str, Any]], datetime | None]:
@@ -310,7 +317,7 @@ async def _collect_new_turns(
             },
         )
         if message.phase == PHASE_INTERPRETATION:
-            turn["direction"] = message.content[:400]
+            turn["direction"] = _advice_excerpt(message.content)
         else:
             turn["said"].append((message.display_text or "")[:500])
     return list(turns.values()), rows[-1][0].created_at

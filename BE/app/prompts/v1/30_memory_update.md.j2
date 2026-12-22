@@ -15,7 +15,7 @@ PHẦN MỚI PHÁT SINH:
   người dùng nói thêm: "{{ s }}"
 {% endfor %}
 {% if t.direction %}
-  bài đã khuyên: {{ t.direction }}
+  lời của BÀI ĐỌC (phỏng đoán, KHÔNG phải điều người dùng kể): {{ t.direction }}
 {% endif %}
 {% endfor %}
 
@@ -33,6 +33,8 @@ Yêu cầu:
 - **"Hoàn cảnh" chỉ ghi điều chính người dùng nói ra** (câu hỏi, phần nói thêm). Lời
   bài đọc là phỏng đoán: chỉ ghi hướng và bước tiếp theo của nó ở dòng "Đã khuyên gần
   đây", còn mọi câu bài nói về con người hay cảm xúc của họ thì bỏ.
+  Ví dụ bài viết "nói với quản lý về việc đang chiếm buổi tối của bạn" thì KHÔNG được ghi
+  vào "Hoàn cảnh" rằng họ có quản lý hay buổi tối bị chiếm: họ chưa hề kể vậy.
 - Hỏi "tôi có nên nghỉ việc không" chỉ cho biết họ đang cân nhắc, không có nghĩa là họ
   đã nghỉ. Đừng suy ra điều họ không nói.
 - Phần mới mâu thuẫn ghi chú cũ thì tin phần mới. Điều cũ còn đúng thì giữ lại.
