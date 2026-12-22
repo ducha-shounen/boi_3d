@@ -92,24 +92,14 @@ export function PrecompileCards({ start }: { start: boolean }) {
     const holder = new THREE.Scene()
     for (const m of [front, back, makeStarLayer().material]) holder.add(new THREE.Mesh(artGeo, m))
     holder.add(new THREE.Mesh(sharedBodyGeo, body))
-    // Khoá program gồm cả đích vẽ: có bloom thì cảnh vẽ vào target HalfFloat của
-    // EffectComposer (ANGLE còn dựng biến thể theo định dạng target), tắt bloom
-    // thì vẽ thẳng ra màn hình — biên dịch cả hai. compileAsync tính program
-    // đồng bộ ngay trong lời gọi nên chỉ cần gắn target quanh nó.
+    // Khoá program gồm cả đích vẽ: cảnh vẽ vào target HalfFloat của
+    // EffectComposer (ANGLE còn dựng biến thể theo định dạng target), nên phải
+    // gắn đúng loại target đó lúc biên dịch. compileAsync tính program đồng bộ
+    // ngay trong lời gọi nên chỉ cần gắn quanh nó. Đường tắt bloom (máy yếu)
+    // không làm sẵn — thêm 4 program biên dịch ở GPU là đè sang lúc xáo bài.
     const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })
-    let alive = true
     const prev = gl.getRenderTarget()
     gl.setRenderTarget(rt)
-    // Biên dịch xong thì vẽ thật một lần vào target: driver chỉ hoàn tất program
-    // ở lần dùng đầu, đo được ~90ms nếu để dành tới lúc trao bài.
-    void gl.compileAsync(holder, camera, scene).then(() => {
-      if (!alive) return
-      const before = gl.getRenderTarget()
-      gl.setRenderTarget(rt)
-      gl.render(holder, camera)
-      gl.setRenderTarget(before)
-    })
-    gl.setRenderTarget(null)
     void gl.compileAsync(holder, camera, scene)
     gl.setRenderTarget(prev)
     // Material này không bao giờ được vẽ: thả 5 canvas 1024×1792 (~36MB) đi,
@@ -119,7 +109,6 @@ export function PrecompileCards({ start }: { start: boolean }) {
       if (tex) tex.image = tiny
     // Lớp sao và bốn map của mặt sau là của chung — chỉ dispose material riêng.
     return () => {
-      alive = false
       rt.dispose()
       artGeo.dispose()
       body.dispose()
