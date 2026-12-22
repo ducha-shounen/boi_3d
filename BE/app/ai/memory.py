@@ -1,8 +1,8 @@
 """Hồ sơ + ký ức dài hạn: dựng ảnh chụp ngữ cảnh và cập nhật sau mỗi lượt.
 
 Nguyên tắc chi phí: gần như mọi thứ ở đây tính bằng Python thuần, miễn phí.
-Chỉ `rolling_summary` cần một lời gọi LLM rẻ, và nó KHÔNG chạy sau mỗi lượt —
-xem `should_resummarize()`.
+Chỉ `rolling_summary` cần một lời gọi LLM rẻ (~1k token), chạy nền sau mỗi bài
+luận giải và mỗi câu hỏi tiếp.
 
 Nguyên tắc cache: ảnh chụp được lấy MỘT LẦN lúc tạo lượt và lưu vào
 `readings.context_snapshot`. Mọi lời gọi trong lượt đều render từ ảnh chụp đó,
@@ -10,11 +10,12 @@ nên người dùng sửa hồ sơ giữa chừng không phá prefix cache và k
 giọng giữa cuộc trò chuyện.
 """
 
+import asyncio
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.memory import UserMemory
@@ -29,8 +30,8 @@ MAX_SUMMARY_LENGTH = 1200
 MAX_FREQUENT_CARDS = 5
 MAX_OPEN_THREADS = 3
 
-RESUMMARIZE_AFTER_READINGS = 3
-SUMMARY_STALE_AFTER = timedelta(days=7)
+# Người chưa từng được tóm tắt có thể có cả trăm lượt cũ; phần gần nhất là đủ.
+MAX_MESSAGES_PER_SUMMARY = 40
 
 _THEME_LABELS = {
     "relationship": "tình cảm",
@@ -194,100 +195,136 @@ async def record_turn(
     session.add(m)
 
 
-def should_resummarize(m: UserMemory, unmerged_reading_count: int) -> bool:
-    """Tóm tắt lại là lời gọi LLM duy nhất ngoài luồng chính — gọi thưa thôi."""
-    if unmerged_reading_count >= RESUMMARIZE_AFTER_READINGS:
-        return True
-    if (
-        m.rolling_summary
-        and m.summarized_at
-        and datetime.now(UTC) - m.summarized_at > SUMMARY_STALE_AFTER
-        and unmerged_reading_count > 0
-    ):
-        return True
+async def update_rolling_summary(session: AsyncSession, user_id) -> bool:
+    """Gộp những gì mới phát sinh vào rolling_summary. Trả True nếu có ghi.
+
+    `summarized_at` là mốc: chỉ đọc lượt lời sinh ra sau nó. Task nền bị giết
+    giữa chừng thì mốc chưa dời, lần kích hoạt sau tự gộp bù.
+    """
+    from app.ai.deepseek import DeepSeekError, chat_non_stream
+    from app.prompts import registry
+    from app.settings import settings
+
+    # Hai lần: lượt chat dồn dập có thể chạy hai task cùng lúc, task về sau thấy
+    # mốc đã dời thì phải đọc lại bản tóm tắt mới rồi gộp phần của mình.
+    for _ in range(2):
+        row = (
+            await session.execute(
+                select(UserMemory.rolling_summary, UserMemory.summarized_at).where(
+                    UserMemory.user_id == user_id
+                )
+            )
+        ).first()
+        if row is None:
+            return False
+        previous_summary, watermark = row
+
+        turns, new_watermark = await _collect_new_turns(session, user_id, watermark)
+        # Trả kết nối về pool trước khi chờ model.
+        await session.commit()
+        if not turns:
+            return False
+
+        prompt = registry.render_task_block(
+            settings.PROMPT_VERSION,
+            "30_memory_update.md.j2",
+            previous_summary=previous_summary or "",
+            turns=turns,
+        )
+        try:
+            result = await chat_non_stream(
+                [{"role": "user", "content": prompt}],
+                model=settings.DEEPSEEK_MODEL,
+                max_tokens=600,
+                temperature=0.3,
+                thinking=False,
+            )
+        except DeepSeekError:
+            log.warning("Không tóm tắt được ký ức, để lần sau chạy bù.")
+            return False
+
+        text = (result.text or "").strip()[:MAX_SUMMARY_LENGTH]
+        if not text:
+            return False
+
+        # Chỉ ghi khi mốc còn nguyên. Người dùng bấm xoá ký ức trong lúc chờ
+        # model cũng dời mốc, nên bản tóm tắt cũ không thể sống lại.
+        now = datetime.now(UTC)
+        written = await session.execute(
+            update(UserMemory)
+            .where(
+                UserMemory.user_id == user_id,
+                UserMemory.summarized_at.is_not_distinct_from(watermark),
+            )
+            .values(rolling_summary=text, summarized_at=new_watermark, updated_at=now)
+        )
+        await session.commit()
+        if written.rowcount:
+            log.info("Đã cập nhật ký ức cho user %s (%d lượt)", user_id, len(turns))
+            return True
     return False
 
 
-async def update_rolling_summary(session: AsyncSession, user_id) -> bool:
-    """Gộp các lượt chưa tóm tắt vào rolling_summary. Trả True nếu có chạy.
+async def _collect_new_turns(
+    session: AsyncSession, user_id, watermark: datetime | None
+) -> tuple[list[dict[str, Any]], datetime | None]:
+    """Gom bài luận giải và lời người dùng nói trong chat, theo từng lượt bài."""
+    from app.models.message import PHASE_CHAT, PHASE_INTERPRETATION, Message
 
-    Idempotent nhờ `summarized_through_id`: nếu FastAPI Cloud giết background
-    task giữa chừng thì lần sau chạy bù, không hỏng gì.
-    """
-    from app.ai.deepseek import DeepSeekError, chat_non_stream
-    from app.models.message import PHASE_INTERPRETATION, Message
-    from app.prompts import registry
-    from app.settings import settings
-    from app.tarot.deck import get_deck
-
-    m = await get_or_create_memory(session, user_id)
-
-    q = select(Reading).where(Reading.user_id == user_id).order_by(Reading.created_at)
-    if m.summarized_through_id is not None:
-        last_merged = await session.get(Reading, m.summarized_through_id)
-        if last_merged is not None:
-            q = q.where(Reading.created_at > last_merged.created_at)
-    unmerged_readings = list((await session.execute(q)).scalars().all())
-
-    if not should_resummarize(m, len(unmerged_readings)):
-        return False
-
-    # Một truy vấn cho TẤT CẢ các lượt, thay vì mỗi lượt một lần SELECT.
-    rows = (
-        await session.execute(
-            select(Message)
-            .where(
-                Message.reading_id.in_([r.id for r in unmerged_readings]),
-                Message.phase == PHASE_INTERPRETATION,
-                Message.role == "assistant",
-            )
-            .order_by(Message.seq)
+    q = (
+        select(Message, Reading)
+        .join(Reading, Reading.id == Message.reading_id)
+        .where(
+            Reading.user_id == user_id,
+            or_(
+                and_(Message.phase == PHASE_INTERPRETATION, Message.role == "assistant"),
+                and_(Message.phase == PHASE_CHAT, Message.role == "user"),
+            ),
         )
-    ).scalars().all()
-    interpretation_by_reading: dict[Any, Message] = {}
-    for row in rows:
-        interpretation_by_reading.setdefault(row.reading_id, row)
-
-    deck = get_deck()
-    turns = []
-    for r in unmerged_readings:
-        assistant_message = interpretation_by_reading.get(r.id)
-        card_names_str = ", ".join(
-            (deck.get(c["card_id"]) or {}).get("name", c["card_id"]) for c in r.cards
-        )
-        turns.append(
-            {
-                "date": r.created_at.date().isoformat(),
-                "question": r.question[:160],
-                "card_names": card_names_str,
-                "excerpt": (assistant_message.content[:220] if assistant_message else "(chưa luận giải)"),
-            }
-        )
-
-    prompt = registry.render_task_block(
-        settings.PROMPT_VERSION,
-        "30_memory_update.md.j2",
-        previous_summary=m.rolling_summary or "",
-        turns=turns,
+        .order_by(Message.created_at.desc())
+        .limit(MAX_MESSAGES_PER_SUMMARY)
     )
+    if watermark is not None:
+        q = q.where(Message.created_at > watermark)
+    rows = list(reversed((await session.execute(q)).all()))
+    if not rows:
+        return [], watermark
+
+    turns: dict[Any, dict[str, Any]] = {}
+    for message, reading in rows:
+        turn = turns.setdefault(
+            reading.id,
+            {
+                "date": reading.created_at.date().isoformat(),
+                "question": reading.question[:160],
+                "direction": None,
+                "said": [],
+            },
+        )
+        if message.phase == PHASE_INTERPRETATION:
+            turn["direction"] = message.content[:400]
+        else:
+            turn["said"].append((message.display_text or "")[:500])
+    return list(turns.values()), rows[-1][0].created_at
+
+
+async def summarize_in_background(user_id) -> None:
+    """Dùng session riêng vì session của request có thể đã đóng."""
+    from app.db import SessionLocal
 
     try:
-        result = await chat_non_stream(
-            [{"role": "user", "content": prompt}],
-            model=settings.DEEPSEEK_MODEL,
-            max_tokens=600,
-            temperature=0.3,
-            thinking=False,
-        )
-    except DeepSeekError:
-        log.warning("Không tóm tắt được ký ức, để lần sau chạy bù.")
-        return False
+        async with SessionLocal() as s:
+            await update_rolling_summary(s, user_id)
+    except Exception:
+        log.exception("Tóm tắt ký ức ở nền thất bại — lần sau sẽ chạy bù.")
 
-    m.rolling_summary = (result.text or "").strip()[:MAX_SUMMARY_LENGTH]
-    m.summarized_through_id = unmerged_readings[-1].id
-    m.summarized_at = datetime.now(UTC)
-    m.updated_at = datetime.now(UTC)
-    session.add(m)
-    await session.commit()
-    log.info("Đã cập nhật ký ức cho user %s (%d lượt)", user_id, len(unmerged_readings))
-    return True
+
+# asyncio chỉ giữ tham chiếu yếu tới task: không giữ lại thì task có thể bị dọn
+# rác giữa chừng.
+_running: set[asyncio.Task] = set()
+
+
+def schedule_summary(user_id) -> None:
+    task = asyncio.create_task(summarize_in_background(user_id))
+    _running.add(task)
+    task.add_done_callback(_running.discard)

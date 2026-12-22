@@ -4,7 +4,7 @@ Minh bạch là một phần của thiết kế: người dùng xem được to�
 đang giữ về mình, và xoá sạch được bất cứ lúc nào.
 """
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
@@ -250,7 +250,9 @@ async def delete_memory(user: ActiveUser, session: DbSession) -> None:
         m.open_threads = []
         m.readings_count = 0
         m.summarized_through_id = None
-        m.summarized_at = None
+        # Dời mốc tới hiện tại: để None thì lần tóm tắt kế tiếp sẽ đọc lại toàn
+        # bộ lịch sử và dựng lại đúng thứ vừa bị xoá.
+        m.summarized_at = datetime.now(UTC)
         session.add(m)
         await session.commit()
 

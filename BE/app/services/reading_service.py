@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.ai import context as ctx
+from app.ai import memory
 from app.ai.deepseek import DeepSeekError, chat_non_stream, stream_chat
 from app.models.message import (
     PHASE_CHAT,
@@ -195,6 +196,8 @@ async def record_answer(
     session.add(reading)
     await session.commit()
     await session.refresh(message)
+    if phase != PHASE_OPENING:
+        memory.schedule_summary(reading.user_id)
     return message
 
 

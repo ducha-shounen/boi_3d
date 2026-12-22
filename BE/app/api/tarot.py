@@ -4,14 +4,12 @@
 để frontend kịp mở luồng khai mở trong lúc hiệu ứng xáo bài còn đang chạy.
 """
 
-import logging
 import uuid
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Response, status
 
 from app.ai import memory
 from app.core.deps import ActiveUser, DbSession
-from app.db import SessionLocal
 from app.services import quota
 from app.services import reading_service as rs
 from app.models.reading import STATUS_DRAWING, Reading
@@ -22,18 +20,7 @@ from app.tarot.deck import get_deck
 from app.tarot.entropy import derive_seed, describe_source, compute_seed
 from app.tarot.shuffle import CURRENT_ALGO_VERSION, draw_from_seed
 
-log = logging.getLogger("astra.tarot")
-
 router = APIRouter(prefix="/tarot", tags=["tarot"])
-
-
-async def _summarize_memory_in_background(user_id: uuid.UUID) -> None:
-    """Cập nhật ký ức ở nền, dùng session riêng (session của request đã đóng)."""
-    try:
-        async with SessionLocal() as s:
-            await memory.update_rolling_summary(s, user_id)
-    except Exception:
-        log.exception("Tóm tắt ký ức ở nền thất bại — lần sau sẽ chạy bù.")
 
 
 @router.post("/draw", response_model=DrawCardsOut, status_code=status.HTTP_201_CREATED)
@@ -96,9 +83,8 @@ async def draw_cards(
     await session.commit()
     await session.refresh(reading)
 
-    # Chạy bù việc tóm tắt ký ức nếu lần trước bị lỡ (scale-to-zero giết
-    # background task). Nhờ `summarized_through_id` nên việc này idempotent.
-    tasks.add_task(_summarize_memory_in_background, user.id)
+    # Chạy bù nếu lần tóm tắt sau lượt trước bị scale-to-zero giết giữa chừng.
+    tasks.add_task(memory.summarize_in_background, user.id)
 
     # Cho client biết còn bao nhiêu lượt, để hiện trước thay vì để người dùng
     # bị chặn đột ngột ở lần bốc kế tiếp.

@@ -1376,6 +1376,7 @@ a:active,
   margin: 4px 0; padding: 13px 16px; border-radius: 10px;
   border-left: 2px solid #c9a84f; background: rgba(255, 255, 255, 0.035);
   font-size: 13.5px; line-height: 1.72; color: rgba(226, 231, 255, 0.84); font-style: italic;
+  white-space: pre-line;
 }
 .ky-uc-la { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 4px; }
 .la-chip {

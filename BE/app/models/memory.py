@@ -1,8 +1,8 @@
 """Ký ức dài hạn của từng người dùng.
 
 Gần như mọi trường được cập nhật bằng Python thuần (miễn phí) ngay trong
-request. Riêng `rolling_summary` cần một lời gọi LLM rẻ, chạy nền và KHÔNG
-chạy sau mỗi lượt — xem `app/ai/memory.py`.
+request. Riêng `rolling_summary` cần một lời gọi LLM rẻ, chạy nền — xem
+`app/ai/memory.py`.
 """
 
 import uuid
@@ -30,9 +30,9 @@ class UserMemory(SQLModel, table=True):
     open_threads: list[str] = Field(default_factory=list, sa_column=jsonb_column("[]"))
 
     readings_count: int = Field(default=0, nullable=False)
-    # Lượt cuối đã gộp vào rolling_summary. Nhờ nó việc tóm tắt là idempotent:
-    # background task bị scale-to-zero giết giữa chừng thì lần sau chạy bù là lành.
+    # Không còn dùng, giữ cột để khỏi phải migration.
     summarized_through_id: uuid.UUID | None = Field(default=None)
+    # Mốc: mọi lượt lời sinh ra trước thời điểm này đã nằm trong rolling_summary.
     summarized_at: datetime | None = Field(
         default=None, sa_column=Column(DateTime(timezone=True))
     )
