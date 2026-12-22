@@ -1261,7 +1261,8 @@ a:active,
 .trang {
   position: fixed; inset: 0; z-index: 20; overflow-y: auto;
   background: radial-gradient(ellipse at 50% 0%, #12142a 0%, #05060f 65%);
-  padding: 84px 24px 60px;
+  --trang-pt: 84px;
+  padding: var(--trang-pt) 24px 60px;
 }
 .trang-trong { width: min(720px, 100%); margin: 0 auto; }
 .trang-rong { width: min(1000px, 100%); }
@@ -1285,7 +1286,10 @@ a:active,
    Có nền riêng vì khi dính, chữ của bài đọc sẽ trườn qua phía sau nó. */
 .ls-quay-lai {
   position: sticky;
-  top: 78px;
+  /* Mốc sticky tính từ mép TRONG padding của vùng cuộn .trang, không phải từ
+     mép màn hình — phải trừ padding-top đi, nếu không nút bị đẩy xuống đè lên
+     tiêu đề ngay khi chưa cuộn. 78px = ngay dưới dải kính header. */
+  top: calc(78px - var(--trang-pt, 0px));
   z-index: 3;
   /* Khối cấp block nhưng chỉ rộng bằng nội dung — sticky hoạt động chuẩn,
      không cần float (float + sticky là tổ hợp khó đoán giữa các trình duyệt). */
@@ -1613,7 +1617,8 @@ a:active,
     inset 0 1px 0 rgba(255, 255, 255, 0.06),
     0 6px 24px rgba(0, 0, 0, 0.35);
 }
-.header-nen-hien { opacity: 1; }
+.header-nen-hien,
+.doc-bai-duoi-header .header-nen { opacity: 1; }
 
 @media (prefers-reduced-motion: reduce) {
   .header-nen { transition: none; }
@@ -1717,7 +1722,7 @@ a:active,
   .cloud-cta { font-size: 15px; padding: 12px 30px; }
 
   /* --- Các trang phụ --- */
-  .trang { padding: 66px 14px 40px; }
+  .trang { --trang-pt: 66px; padding: var(--trang-pt) 14px 40px; }
   .trang-tieu-de { font-size: 20px; }
   .ls-muc { padding: 12px 13px; }
   .ls-cau-hoi { font-size: 13.5px; }
@@ -1840,14 +1845,14 @@ a:active,
    nếu không nó sẽ nằm chồng lên header hoặc hụt xuống quá thấp. */
 @media (max-width: 820px) {
   .ls-quay-lai {
-    top: 54px;
+    top: calc(54px - var(--trang-pt, 0px));
     font-size: 12px;
     padding: 6px 13px 6px 10px;
     margin-bottom: 12px;
   }
 }
 @media (max-width: 900px) and (orientation: landscape) {
-  .ls-quay-lai { top: 38px; }
+  .ls-quay-lai { top: calc(38px - var(--trang-pt, 0px)); }
 }
 
 /* ============================================================

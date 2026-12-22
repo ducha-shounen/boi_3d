@@ -3,7 +3,7 @@ import { useFrame } from '@react-three/fiber'
 import { Float } from '@react-three/drei'
 import * as THREE from 'three'
 import { makeFrontMaterial, makeBackMaterial, makeStarLayer } from '../lib/textures'
-import { loadCardImage } from '../lib/loadCardImage'
+import { loadCardImage, peekCardImage } from '../lib/loadCardImage'
 import { lerpFactor } from '../lib/easing'
 import { makeBodyGeometry, makeFaceGeometry, CARD_D } from '../lib/cardGeometry'
 import type { Card } from '../data/cards'
@@ -45,14 +45,17 @@ export function TarotCard({ card, flipped }: { card: Card; flipped: boolean }) {
   const [front, setFront] = useState<THREE.MeshPhysicalMaterial | null>(null)
 
   useEffect(() => {
-    let alive = true
-    // placeholder dựng ngay để không có khung trống
-    const placeholder = makeFrontMaterial(card)
+    // Ảnh đã nạp sẵn (RitualPage nạp ngay khi /draw trả lá) thì dựng một lần có
+    // ảnh luôn; chưa có thì dựng bản giữ chỗ để không có khung trống.
+    const cached = peekCardImage(card.id)
+    const first = makeFrontMaterial(card, cached)
     setFront((prev) => {
       disposeFront(prev)
-      return placeholder
+      return first
     })
+    if (cached !== undefined) return
 
+    let alive = true
     // thử nạp ảnh AI; có thì dựng lại material với ảnh
     loadCardImage(card.id).then((img) => {
       if (!alive || !img) return

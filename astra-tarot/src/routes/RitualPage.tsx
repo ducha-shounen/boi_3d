@@ -28,6 +28,7 @@ import { ChatButton } from '../components/ChatButton'
 import { CardIndicator, useHorizontalSwipe } from '../components/CardSwipeNav'
 import { OpenReadingButton } from '../components/OpenReadingButton'
 import { startCapture, stopCapture, getEntropy } from '../lib/entropy'
+import { loadCardImage } from '../lib/loadCardImage'
 import {
   drawCards,
   getQuota,
@@ -379,7 +380,10 @@ export function RitualPage() {
         try {
           const result = await drawCards(question, getEntropy(), drawAbort.signal)
           stopCapture()
-          datDraws(toDraws(result.cards))
+          const newDraws = toDraws(result.cards)
+          // Nạp ảnh ba lá ngay bây giờ, ~5s trước lúc trao bài.
+          newDraws.forEach((d) => void loadCardImage(d.card.id))
+          datDraws(newDraws)
           setReadingId(result.reading_id)
           openOpeningStream(result.reading_id)
           loadQuota()

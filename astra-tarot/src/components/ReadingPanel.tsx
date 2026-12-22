@@ -2,6 +2,7 @@
 // Cuộn lồng nhau khiến người dùng phải đặt ngón đúng ô mới cuộn được — ô hỏi
 // tiếp vì thế tách hẳn ra nút nổi (ChatButton).
 
+import { useEffect } from 'react'
 import { Markdown } from './Markdown'
 import { useStickToBottom } from '../lib/useStickToBottom'
 import type { SwipeGesture } from './CardSwipeNav'
@@ -55,7 +56,14 @@ export function ReadingPanel({
     // Người dùng vừa rời khỏi vùng ngắm ba lá → thu nút mời và vùng vuốt lại,
     // nhường toàn bộ màn hình cho phần chữ.
     onScrollStateChange?.(el.scrollTop > SCROLLED_THRESHOLD_PX)
+    // Chữ cuộn chui xuống dưới header: bật dải kính khi tấm chữ chạm tới nó.
+    // HeaderBackdrop chỉ theo dõi .trang nên không tự biết vùng cuộn này.
+    const bodyTop = el.querySelector('.doc-bai-than')?.getBoundingClientRect().top ?? Infinity
+    const headerBottom = document.querySelector('.header-nen')?.getBoundingClientRect().bottom ?? 0
+    document.body.classList.toggle('doc-bai-duoi-header', bodyTop < headerBottom)
   }
+
+  useEffect(() => () => document.body.classList.remove('doc-bai-duoi-header'), [])
 
   return (
     <div className='ui doc-bai' ref={scrollRef} onScroll={handleScroll}>
