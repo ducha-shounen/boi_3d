@@ -21,7 +21,7 @@ import { Canvas } from '@react-three/fiber'
 import { OrbitControls, Environment, PerformanceMonitor } from '@react-three/drei'
 import { EffectComposer, Bloom } from '@react-three/postprocessing'
 import { CameraFraming } from '../components/CameraFraming'
-import { PrecompileCardFace } from '../components/TarotCard'
+import { clearPrebuiltFronts, prebuildFront } from '../components/TarotCard'
 import { Ritual, type RitualPhase } from '../components/Ritual'
 import { QuestionCloud } from '../components/QuestionCloud'
 import { ReadingPanel } from '../components/ReadingPanel'
@@ -66,6 +66,10 @@ function isMobileDevice(): boolean {
 }
 
 const noop = () => {}
+
+// Safari chưa có requestIdleCallback.
+const whenIdle = (f: () => void) =>
+  'requestIdleCallback' in window ? requestIdleCallback(() => f()) : setTimeout(f, 0)
 
 type SceneProps = Omit<ComponentProps<typeof Ritual>, 'onMove'> & {
   isMobile: boolean
@@ -124,10 +128,6 @@ const Scene = memo(function Scene({
         singleCardMode={isMobile && isDealing}
       />
 
-      <PrecompileCardFace
-        card={draws?.[0]?.card ?? null}
-        keep={phase === 'shuffling' || phase === 'dealing'}
-      />
       <Ritual
         phase={phase}
         runId={runId}
@@ -238,6 +238,7 @@ export function RitualPage() {
     bocAbort.current?.abort()
     bocAbort.current = null
     stopCapture()
+    clearPrebuiltFronts()
   }, [])
 
   useEffect(() => cleanup, [cleanup])
@@ -386,8 +387,11 @@ export function RitualPage() {
           const result = await drawCards(question, getEntropy(), drawAbort.signal)
           stopCapture()
           const newDraws = toDraws(result.cards)
-          // Nạp ảnh ba lá ngay bây giờ, ~5s trước lúc trao bài.
-          newDraws.forEach((d) => void loadCardImage(d.card.id))
+          // Nạp ảnh ba lá ngay bây giờ (~5s trước lúc trao bài) rồi dựng sẵn mặt
+          // lá lúc trình duyệt rảnh, mỗi lá một lượt cho khỏi dồn khung hình.
+          newDraws.forEach(
+            (d) => void loadCardImage(d.card.id).then(() => whenIdle(() => prebuildFront(d.card))),
+          )
           datDraws(newDraws)
           setReadingId(result.reading_id)
           openOpeningStream(result.reading_id)

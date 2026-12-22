@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useFrame, useThree } from '@react-three/fiber'
+import { useFrame } from '@react-three/fiber'
 import { Float } from '@react-three/drei'
 import * as THREE from 'three'
 import { makeFrontMaterial, makeBackMaterial, makeStarLayer } from '../lib/textures'
@@ -19,72 +19,44 @@ function disposeFront(mat: THREE.MeshPhysicalMaterial | null) {
   mat.dispose()
 }
 
-const makeBodyMaterial = () =>
-  new THREE.MeshPhysicalMaterial({
-    color: 0x1a1830,
-    metalness: 0.35,
-    roughness: 0.5,
-    clearcoat: 0.3,
-    clearcoatRoughness: 0.4,
-    envMapIntensity: 0.6,
-  })
+// Thân lá giống hệt nhau cho mọi lá: dựng một lần lúc nạp module (~33ms, 4788
+// đỉnh) thay vì ba lần trong đúng khung hình trao bài. Dùng chung nên KHÔNG
+// dispose, giống lớp sao.
+const sharedBodyGeo = makeBodyGeometry()
 
-/**
- * Biên dịch trước đủ 4 shader của một lá (thân, mặt trước, mặt sau, lớp sao) —
- * đo trên PRD: 4 program mới biên dịch ngay lúc trao bài, đứng hình tổng ~700ms.
- * compileAsync dùng KHR_parallel_shader_compile nên không chặn luồng chính.
- * Material phải sống tới khi lá thật đã vẽ (`keep`): three huỷ program khi
- * không còn material nào dùng nó.
- */
-export function PrecompileCardFace({ card, keep }: { card: Card | null; keep: boolean }) {
-  const { gl, scene, camera } = useThree()
-  useEffect(() => {
-    if (!card || !keep) return
-    const bodyGeo = makeBodyGeometry()
-    const artGeo = makeFaceGeometry()
-    const body = makeBodyMaterial()
-    const front = makeFrontMaterial(card, peekCardImage(card.id))
-    const back = makeBackMaterial()
-    const holder = new THREE.Scene()
-    for (const m of [front, back, makeStarLayer().material]) holder.add(new THREE.Mesh(artGeo, m))
-    holder.add(new THREE.Mesh(bodyGeo, body))
-    // Khoá program gồm cả đích vẽ (tone mapping, không gian màu): có bloom thì
-    // cảnh vẽ vào render target của EffectComposer, tắt bloom thì vẽ thẳng ra
-    // màn hình — biên dịch cả hai. compileAsync tính program đồng bộ ngay trong
-    // lời gọi nên chỉ cần gắn target quanh nó.
-    // HalfFloat như target của EffectComposer: ANGLE (D3D) dựng biến thể shader
-    // theo định dạng đích vẽ, lệch định dạng là nó biên dịch lại lúc vẽ thật.
-    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })
-    const prev = gl.getRenderTarget()
-    gl.setRenderTarget(rt)
-    void gl.compileAsync(holder, camera, scene)
-    gl.setRenderTarget(null)
-    void gl.compileAsync(holder, camera, scene)
-    gl.setRenderTarget(prev)
-    // Lớp sao và bốn map của mặt sau là của chung — chỉ dispose material riêng.
-    return () => {
-      rt.dispose()
-      bodyGeo.dispose()
-      artGeo.dispose()
-      body.dispose()
-      back.dispose()
-      disposeFront(front)
-    }
-  }, [card, keep, gl, scene, camera])
-  return null
+// Mặt lá dựng sẵn trong lúc còn xáo (RitualPage gọi prebuildFront khi ảnh lá
+// đã nạp). Dựng ngay lúc trao thì ba lá × ~25ms dồn vào một khung hình.
+const prebuilt = new Map<string, THREE.MeshPhysicalMaterial>()
+
+export function prebuildFront(card: Card) {
+  if (!prebuilt.has(card.id)) prebuilt.set(card.id, makeFrontMaterial(card, peekCardImage(card.id)))
+}
+
+export function clearPrebuiltFronts() {
+  prebuilt.forEach(disposeFront)
+  prebuilt.clear()
 }
 
 export function TarotCard({ card, flipped }: { card: Card; flipped: boolean }) {
   const group = useRef<THREE.Group>(null!)
 
-  const { bodyGeo, artGeo } = useMemo(
-    () => ({ bodyGeo: makeBodyGeometry(), artGeo: makeFaceGeometry() }),
-    [],
-  )
+  const bodyGeo = sharedBodyGeo
+  const artGeo = useMemo(makeFaceGeometry, [])
 
   const back = useMemo(() => makeBackMaterial(), [])
   const stars = useMemo(() => makeStarLayer(), [])
-  const bodyMat = useMemo(makeBodyMaterial, [])
+  const bodyMat = useMemo(
+    () =>
+      new THREE.MeshPhysicalMaterial({
+        color: 0x1a1830,
+        metalness: 0.35,
+        roughness: 0.5,
+        clearcoat: 0.3,
+        clearcoatRoughness: 0.4,
+        envMapIntensity: 0.6,
+      }),
+    [],
+  )
 
   // material mặt trước dựng theo lá; ảnh AI nạp bất đồng bộ sẽ thay vào
   const [front, setFront] = useState<THREE.MeshPhysicalMaterial | null>(null)
@@ -93,7 +65,9 @@ export function TarotCard({ card, flipped }: { card: Card; flipped: boolean }) {
     // Ảnh đã nạp sẵn (RitualPage nạp ngay khi /draw trả lá) thì dựng một lần có
     // ảnh luôn; chưa có thì dựng bản giữ chỗ để không có khung trống.
     const cached = peekCardImage(card.id)
-    const first = makeFrontMaterial(card, cached)
+    const ready = prebuilt.get(card.id)
+    prebuilt.delete(card.id)
+    const first = ready ?? makeFrontMaterial(card, cached)
     setFront((prev) => {
       disposeFront(prev)
       return first
@@ -127,12 +101,11 @@ export function TarotCard({ card, flipped }: { card: Card; flipped: boolean }) {
         disposeFront(prev)
         return null
       })
-      bodyGeo.dispose()
       artGeo.dispose()
       bodyMat.dispose()
       back.dispose()
     },
-    [bodyGeo, artGeo, bodyMat, back],
+    [artGeo, bodyMat, back],
   )
 
   useFrame(({ clock }, delta) => {
