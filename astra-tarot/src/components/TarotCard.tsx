@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import { Float } from '@react-three/drei'
 import * as THREE from 'three'
 import { makeFrontMaterial, makeBackMaterial, makeStarLayer } from '../lib/textures'
@@ -15,7 +15,31 @@ function disposeFront(mat: THREE.MeshPhysicalMaterial | null) {
   mat.emissiveMap?.dispose()
   mat.metalnessMap?.dispose()
   mat.roughnessMap?.dispose()
+  mat.clearcoatMap?.dispose()
   mat.dispose()
+}
+
+/**
+ * Biên dịch trước shader mặt lá — lần vẽ đầu của nó đứng hình ~300ms ngay lúc
+ * trao bài. compileAsync dùng KHR_parallel_shader_compile nên không chặn luồng
+ * chính. Material phải sống tới khi lá thật đã vẽ (`keep`): three huỷ program
+ * khi không còn material nào dùng nó.
+ */
+export function PrecompileCardFace({ card, keep }: { card: Card | null; keep: boolean }) {
+  const { gl, scene, camera } = useThree()
+  useEffect(() => {
+    if (!card || !keep) return
+    const geo = makeFaceGeometry()
+    const mat = makeFrontMaterial(card, peekCardImage(card.id))
+    const holder = new THREE.Scene()
+    holder.add(new THREE.Mesh(geo, mat))
+    void gl.compileAsync(holder, camera, scene)
+    return () => {
+      geo.dispose()
+      disposeFront(mat)
+    }
+  }, [card, keep, gl, scene, camera])
+  return null
 }
 
 export function TarotCard({ card, flipped }: { card: Card; flipped: boolean }) {

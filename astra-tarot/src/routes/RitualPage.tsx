@@ -21,6 +21,7 @@ import { Canvas } from '@react-three/fiber'
 import { OrbitControls, Environment, PerformanceMonitor } from '@react-three/drei'
 import { EffectComposer, Bloom } from '@react-three/postprocessing'
 import { CameraFraming } from '../components/CameraFraming'
+import { PrecompileCardFace } from '../components/TarotCard'
 import { Ritual, type RitualPhase } from '../components/Ritual'
 import { QuestionCloud } from '../components/QuestionCloud'
 import { ReadingPanel } from '../components/ReadingPanel'
@@ -123,6 +124,10 @@ const Scene = memo(function Scene({
         singleCardMode={isMobile && isDealing}
       />
 
+      <PrecompileCardFace
+        card={draws?.[0]?.card ?? null}
+        keep={phase === 'shuffling' || phase === 'dealing'}
+      />
       <Ritual
         phase={phase}
         runId={runId}
