@@ -21,7 +21,9 @@ params:
     temperature: 0.9
     thinking: false
   interpretation:
-    max_tokens: 2400
+    # Có thinking: token suy nghĩ tính chung vào max_tokens. 2400 thì nghĩ xong
+    # là gần hết, bài bị cắt giữa chữ.
+    max_tokens: 8000
     temperature: 0.8
     thinking: true
   chat:

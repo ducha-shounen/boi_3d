@@ -3,10 +3,10 @@
 // TIMELINE (giữ nguyên vũ đạo xáo bài 8.5s đã có):
 //   t=0      gửi câu hỏi → pha 'shuffling', bắt đầu thu entropy
 //   t=2600   lấy entropy → POST /tarot/draw → có 3 lá → MỞ NGAY luồng khai mở
+//   t≈6000   khai mở xong → MỞ NGAY luồng luận giải (không đợi lá đáp)
 //   t=8500   ShuffleDeck báo vũ đạo chạy trọn → trao bài (chỉ khi đã có lá)
 //   t≈9700   3 lá đáp xuống → pha 'result'
-//   sau đó   khai mở xong + lá đã đáp → sau 800ms TỰ mở luồng luận giải
-//   xong     hiện ô hỏi tiếp
+//   xong     luận giải xong + pha 'result' → hiện ô hỏi tiếp
 //
 // Nếu /draw chậm hơn 8.5s: KHÔNG trao bài, mà tăng runId để ShuffleDeck chạy
 // một vũ đạo mới — bộ bài tiếp tục múa thay vì đứng hình. Lá về giữa vòng đó
@@ -18,7 +18,7 @@
 
 import { memo, useCallback, useEffect, useRef, useState, type ComponentProps } from 'react'
 import { Canvas } from '@react-three/fiber'
-import { OrbitControls, Environment } from '@react-three/drei'
+import { OrbitControls, Environment, PerformanceMonitor } from '@react-three/drei'
 import { EffectComposer, Bloom } from '@react-three/postprocessing'
 import { CameraFraming } from '../components/CameraFraming'
 import { Ritual, type RitualPhase } from '../components/Ritual'
@@ -42,8 +42,6 @@ import {
   type Quota,
   type Reading,
 } from '../lib/api'
-
-const DELAY_BEFORE_INTERPRETATION_MS = 800
 
 // Hạn chót cho POST /tarot/draw = đúng hai vòng vũ đạo. Quá đó thì backend
 // không phải "chậm" mà là hỏng, để bộ bài múa tiếp chỉ tổ giấu lỗi.
@@ -86,6 +84,9 @@ const Scene = memo(function Scene({
   onShuffleComplete,
   onLanded,
 }: SceneProps) {
+  // 0 = đủ hiệu ứng, 1 = dpr 1, 2 = tắt luôn bloom. Chỉ giảm, không tăng lại:
+  // tăng-giảm qua lại làm cảnh nhấp nháy chất lượng giữa chừng nghi thức.
+  const [degrade, setDegrade] = useState(0)
   return (
     <Canvas
       camera={{ position: [0, 0, 8.4], fov: 35 }}
@@ -94,8 +95,9 @@ const Scene = memo(function Scene({
       gl={{ antialias: false }}
       // Chặn dpr: điện thoại đời mới có dpr 3-4, render ở mức đó chỉ tốn pin
       // và tụt khung hình mà mắt không thấy khác.
-      dpr={isMobile ? [1, 1.5] : [1, 2]}
+      dpr={degrade > 0 ? 1 : isMobile ? [1, 1.5] : [1, 2]}
     >
+      <PerformanceMonitor onDecline={() => setDegrade((d) => Math.min(d + 1, 2))} />
       <color attach='background' args={['#05060f']} />
       <hemisphereLight args={['#9aa6d6', '#0d0b18', 0.45]} />
       <directionalLight
@@ -163,14 +165,16 @@ const Scene = memo(function Scene({
           maxPolarAngle={Math.PI * 0.84}
         />
       )}
-      <EffectComposer multisampling={isMobile ? 2 : 4}>
-        <Bloom
-          mipmapBlur
-          intensity={0.55}
-          luminanceThreshold={0.32}
-          luminanceSmoothing={0.25}
-        />
-      </EffectComposer>
+      {degrade < 2 && (
+        <EffectComposer multisampling={isMobile ? 2 : 4}>
+          <Bloom
+            mipmapBlur
+            intensity={0.55}
+            luminanceThreshold={0.32}
+            luminanceSmoothing={0.25}
+          />
+        </EffectComposer>
+      )}
     </Canvas>
   )
 })
@@ -416,12 +420,12 @@ export function RitualPage() {
     }
   }, [])
 
-  // Khai mở xong + lá đã đáp → tự chạy tiếp luận giải.
+  // Khai mở xong là gọi luận giải ngay, không đợi lá đáp: prompt luận giải cần
+  // lịch sử khai mở, còn chữ về sớm thì nằm sẵn trong state chờ bảng đọc hiện.
   useEffect(() => {
-    if (!readingId || !openingDone || phase !== 'result' || error) return
-    const t = setTimeout(() => openInterpretationStream(readingId), DELAY_BEFORE_INTERPRETATION_MS)
-    return () => clearTimeout(t)
-  }, [readingId, openingDone, phase, error, openInterpretationStream])
+    if (!readingId || !openingDone || error) return
+    openInterpretationStream(readingId)
+  }, [readingId, openingDone, error, openInterpretationStream])
 
   // Mobile: xem từng lá một, phần chữ nằm sẵn bên dưới mạch cuộn
   // Trên màn dọc, bày ba lá cùng lúc thì mỗi lá chỉ còn bằng con tem — không
@@ -573,7 +577,9 @@ export function RitualPage() {
 
       {/* Nút hỏi tiếp chỉ xuất hiện khi đã có bài luận giải trọn vẹn — hỏi
           thêm lúc luận giải còn đang chảy thì không có gì để bám vào. */}
-      {interpretationDone && readingId && <ChatButton readingId={readingId} />}
+      {phase === 'result' && interpretationDone && readingId && (
+        <ChatButton readingId={readingId} />
+      )}
 
       {error && phase === 'home' && (
         <div className='ui bao-loi'>

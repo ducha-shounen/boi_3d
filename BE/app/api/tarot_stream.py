@@ -34,6 +34,8 @@ router = APIRouter(prefix="/tarot", tags=["tarot"])
 # thay vì đổ ụp một cục.
 REPLAY_CHUNK_SIZE = 24
 
+TRUNCATED_CAVEAT = "Bài luận giải dài quá giới hạn nên bị ngắt ở đoạn cuối."
+
 
 def _event(name: str, data: dict) -> ServerSentEvent:
     # `data` được FastAPI tự JSON-hoá — không tự json.dumps, nếu không sẽ bị
@@ -48,6 +50,8 @@ async def _replay(message, phase: str) -> AsyncIterator[ServerSentEvent]:
     for i in range(0, len(text), REPLAY_CHUNK_SIZE):
         yield _event("chunk", {"delta": text[i : i + REPLAY_CHUNK_SIZE]})
         await asyncio.sleep(0)  # nhường vòng lặp sự kiện
+    if message.finish_reason == "length":
+        yield _event("caveat", {"text": TRUNCATED_CAVEAT})
     yield _event(
         "done",
         {
@@ -129,8 +133,15 @@ async def _generate(
     message = await _persist(finish_reason)
 
     # Hậu kiểm: KHÔNG sửa ngược thứ đã chảy tới người dùng, chỉ bổ sung lưu ý.
+    # Client chỉ giữ một caveat nên gộp lại thành một sự kiện.
+    caveats = []
+    if finish_reason == "length":
+        log.warning("Lượt lời pha %s bị cắt vì chạm max_tokens", phase)
+        caveats.append(TRUNCATED_CAVEAT)
     if guardrails.post_check("".join(accumulated)):
-        yield _event("caveat", {"text": guardrails.DEFAULT_CAVEAT})
+        caveats.append(guardrails.DEFAULT_CAVEAT)
+    if caveats:
+        yield _event("caveat", {"text": " ".join(caveats)})
 
     yield _event(
         "done",

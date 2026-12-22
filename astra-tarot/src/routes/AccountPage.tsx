@@ -5,10 +5,11 @@
 // thẳng vào đúng tab, và nút Back của trình duyệt vẫn chạy đúng.
 
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { AccountInfoTab } from '../components/AccountInfoTab'
 import { PasswordForm } from '../components/PasswordForm'
 import { TarotProfileTab } from '../components/TarotProfileTab'
+import { useAuth } from '../lib/auth'
 import {
   getMemory,
   getProfile,
@@ -43,6 +44,7 @@ const EMPTY_PROFILE: Profile = {
 }
 
 export function AccountPage() {
+  const { user, logout } = useAuth()
   const [params, setParams] = useSearchParams()
   const raw = params.get('tab')
   const tab: Tab = TABS.some((t) => t.key === raw) ? (raw as Tab) : 'info'
@@ -108,6 +110,18 @@ export function AccountPage() {
             onMemoryChange={setMemory}
           />
         )}
+
+        {/* Thanh tab đáy trên điện thoại không có chỗ cho hai mục này. */}
+        <div className='hang-nut tk-mobile'>
+          {user?.role === 'admin' && (
+            <Link className='chip' to='/admin'>
+              Quản trị
+            </Link>
+          )}
+          <button type='button' className='chip' onClick={() => void logout()}>
+            Đăng xuất
+          </button>
+        </div>
       </div>
     </div>
   )
