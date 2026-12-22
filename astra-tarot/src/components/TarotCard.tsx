@@ -19,24 +19,43 @@ function disposeFront(mat: THREE.MeshPhysicalMaterial | null) {
   mat.dispose()
 }
 
+const makeBodyMaterial = () =>
+  new THREE.MeshPhysicalMaterial({
+    color: 0x1a1830,
+    metalness: 0.35,
+    roughness: 0.5,
+    clearcoat: 0.3,
+    clearcoatRoughness: 0.4,
+    envMapIntensity: 0.6,
+  })
+
 /**
- * Biên dịch trước shader mặt lá — lần vẽ đầu của nó đứng hình ~300ms ngay lúc
- * trao bài. compileAsync dùng KHR_parallel_shader_compile nên không chặn luồng
- * chính. Material phải sống tới khi lá thật đã vẽ (`keep`): three huỷ program
- * khi không còn material nào dùng nó.
+ * Biên dịch trước đủ 4 shader của một lá (thân, mặt trước, mặt sau, lớp sao) —
+ * đo trên PRD: 4 program mới biên dịch ngay lúc trao bài, đứng hình tổng ~700ms.
+ * compileAsync dùng KHR_parallel_shader_compile nên không chặn luồng chính.
+ * Material phải sống tới khi lá thật đã vẽ (`keep`): three huỷ program khi
+ * không còn material nào dùng nó.
  */
 export function PrecompileCardFace({ card, keep }: { card: Card | null; keep: boolean }) {
   const { gl, scene, camera } = useThree()
   useEffect(() => {
     if (!card || !keep) return
-    const geo = makeFaceGeometry()
-    const mat = makeFrontMaterial(card, peekCardImage(card.id))
+    const bodyGeo = makeBodyGeometry()
+    const artGeo = makeFaceGeometry()
+    const body = makeBodyMaterial()
+    const front = makeFrontMaterial(card, peekCardImage(card.id))
+    const back = makeBackMaterial()
     const holder = new THREE.Scene()
-    holder.add(new THREE.Mesh(geo, mat))
+    for (const m of [front, back, makeStarLayer().material]) holder.add(new THREE.Mesh(artGeo, m))
+    holder.add(new THREE.Mesh(bodyGeo, body))
     void gl.compileAsync(holder, camera, scene)
+    // Lớp sao và bốn map của mặt sau là của chung — chỉ dispose material riêng.
     return () => {
-      geo.dispose()
-      disposeFront(mat)
+      bodyGeo.dispose()
+      artGeo.dispose()
+      body.dispose()
+      back.dispose()
+      disposeFront(front)
     }
   }, [card, keep, gl, scene, camera])
   return null
@@ -52,18 +71,7 @@ export function TarotCard({ card, flipped }: { card: Card; flipped: boolean }) {
 
   const back = useMemo(() => makeBackMaterial(), [])
   const stars = useMemo(() => makeStarLayer(), [])
-  const bodyMat = useMemo(
-    () =>
-      new THREE.MeshPhysicalMaterial({
-        color: 0x1a1830,
-        metalness: 0.35,
-        roughness: 0.5,
-        clearcoat: 0.3,
-        clearcoatRoughness: 0.4,
-        envMapIntensity: 0.6,
-      }),
-    [],
-  )
+  const bodyMat = useMemo(makeBodyMaterial, [])
 
   // material mặt trước dựng theo lá; ảnh AI nạp bất đồng bộ sẽ thay vào
   const [front, setFront] = useState<THREE.MeshPhysicalMaterial | null>(null)
