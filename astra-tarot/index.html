@@ -6,10 +6,12 @@
     <!-- viewport-fit=cover: cho nội dung tràn xuống dưới đảo động và thanh
          Safari, đồng thời là ĐIỀU KIỆN BẮT BUỘC để env(safe-area-inset-*) trả
          về số khác 0. Thiếu nó thì mọi chỗ padding an toàn trong index.css đều
-         đang cộng thêm 0. -->
+         đang cộng thêm 0.
+         interactive-widget=resizes-content: bàn phím Android thu nhỏ dvh, để
+         ô nhập ghim đáy (chat) không bị bàn phím che. -->
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
     />
     <!-- iOS Safari nhuộm thanh trạng thái và thanh địa chỉ theo theme-color.
          Không có nó, Safari đi lấy background-color của trang — mà body chỉ có

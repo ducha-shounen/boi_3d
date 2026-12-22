@@ -89,6 +89,7 @@ export function ChatBox({ readingId }: { readingId: string }) {
           onChange={(e) => setInput(e.target.value)}
           placeholder='Hỏi thêm về trải bài này…'
           maxLength={1000}
+          enterKeyHint='send'
           disabled={isReplying}
         />
         <button

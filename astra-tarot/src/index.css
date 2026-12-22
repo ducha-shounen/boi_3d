@@ -45,6 +45,32 @@ body {
   font-family: var(--font-serif);
   overflow: hidden;
 }
+/* overscroll none: vuốt xuống trên canvas 3D không được kích hoạt kéo-để-tải-lại
+   của Android Chrome — overflow: hidden trên body không chặn được nó. */
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+button,
+a,
+[role='button'] {
+  touch-action: manipulation;
+}
+button,
+[role='button'],
+.nav-link {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+/* Phản hồi lúc ngón tay chạm xuống, thay cho vệt nháy xám vừa tắt ở trên.
+   Dùng filter chứ không dùng transform để khỏi đè transform định vị của nút. */
+button:active:not(:disabled),
+a:active,
+[role='button']:active {
+  filter: brightness(1.25);
+}
 .app {
   position: relative;
 }
@@ -115,9 +141,11 @@ body {
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s;
 }
-.deck button:hover {
-  border-color: #d9be76;
-  color: #f0dfa6;
+@media (hover: hover) and (pointer: fine) {
+  .deck button:hover {
+    border-color: #d9be76;
+    color: #f0dfa6;
+  }
 }
 .deck .nav {
   width: 42px;
@@ -169,6 +197,7 @@ body {
 .grid-panel {
   width: min(1040px, 94vw);
   height: min(82vh, 900px);
+  height: min(82dvh, 900px);
   display: flex;
   flex-direction: column;
   background: rgba(10, 11, 26, 0.92);
@@ -199,9 +228,11 @@ body {
   letter-spacing: normal;
   text-transform: none;
 }
-.grid-head .pill:hover {
-  border-color: #d9be76;
-  color: #f0dfa6;
+@media (hover: hover) and (pointer: fine) {
+  .grid-head .pill:hover {
+    border-color: #d9be76;
+    color: #f0dfa6;
+  }
 }
 .grid-scroll {
   flex: 1;
@@ -222,9 +253,11 @@ body {
   padding: 6px 4px 8px;
   cursor: pointer;
 }
-.grid-cell:hover {
-  border-color: rgba(217, 190, 118, 0.4);
-  background: rgba(217, 190, 118, 0.06);
+@media (hover: hover) and (pointer: fine) {
+  .grid-cell:hover {
+    border-color: rgba(217, 190, 118, 0.4);
+    background: rgba(217, 190, 118, 0.06);
+  }
 }
 .grid-cell.active {
   border-color: #d9be76;
@@ -280,8 +313,10 @@ body {
   cursor: pointer;
   transition: color 0.15s, background 0.15s;
 }
-.mode-tab:hover {
-  color: #f0dfa6;
+@media (hover: hover) and (pointer: fine) {
+  .mode-tab:hover {
+    color: #f0dfa6;
+  }
 }
 .mode-tab.active {
   color: #0a0b1e;
@@ -325,9 +360,11 @@ body {
   box-shadow: 0 6px 30px rgba(217, 190, 118, 0.35);
   transition: transform 0.15s, box-shadow 0.15s;
 }
-.ritual-cta:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 8px 38px rgba(217, 190, 118, 0.5);
+@media (hover: hover) and (pointer: fine) {
+  .ritual-cta:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 38px rgba(217, 190, 118, 0.5);
+  }
 }
 .ritual-status {
   display: flex;
@@ -433,9 +470,11 @@ body {
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s;
 }
-.ritual-panel .pill:hover {
-  border-color: #d9be76;
-  color: #f0dfa6;
+@media (hover: hover) and (pointer: fine) {
+  .ritual-panel .pill:hover {
+    border-color: #d9be76;
+    color: #f0dfa6;
+  }
 }
 
 /* ─── bảng demo hiệu ứng ─── */
@@ -483,9 +522,11 @@ body {
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
-.demo-btn:hover {
-  border-color: rgba(217, 190, 118, 0.5);
-  color: #f0dfa6;
+@media (hover: hover) and (pointer: fine) {
+  .demo-btn:hover {
+    border-color: rgba(217, 190, 118, 0.5);
+    color: #f0dfa6;
+  }
 }
 .demo-btn.active {
   border-color: #d9be76;
@@ -538,9 +579,11 @@ body {
   transition: transform 0.15s, box-shadow 0.15s;
   animation: cta-breathe 2.8s ease-in-out infinite;
 }
-.home-cta:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 8px 38px rgba(217, 190, 118, 0.55);
+@media (hover: hover) and (pointer: fine) {
+  .home-cta:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 38px rgba(217, 190, 118, 0.55);
+  }
 }
 @keyframes cta-breathe {
   0%, 100% { box-shadow: 0 6px 30px rgba(217, 190, 118, 0.3); }
@@ -649,10 +692,12 @@ body {
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
-.suggest-chip:hover {
-  background: rgba(150, 140, 200, 0.22);
-  border-color: #a58fd8;
-  color: #3a2d5e;
+@media (hover: hover) and (pointer: fine) {
+  .suggest-chip:hover {
+    background: rgba(150, 140, 200, 0.22);
+    border-color: #a58fd8;
+    color: #3a2d5e;
+  }
 }
 .cloud-actions {
   margin-top: 20px;
@@ -672,7 +717,9 @@ body {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.cloud-skip:hover { color: #3a2d5e; }
+@media (hover: hover) and (pointer: fine) {
+  .cloud-skip:hover { color: #3a2d5e; }
+}
 .cloud-cta {
   font-family: var(--font-serif);
   font-size: 15px;
@@ -686,9 +733,11 @@ body {
   box-shadow: 0 8px 26px rgba(82, 64, 127, 0.4);
   transition: transform 0.15s, box-shadow 0.15s;
 }
-.cloud-cta:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 10px 32px rgba(82, 64, 127, 0.55);
+@media (hover: hover) and (pointer: fine) {
+  .cloud-cta:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 32px rgba(82, 64, 127, 0.55);
+  }
 }
 .cloud-cta:disabled {
   opacity: 0.4;
@@ -898,9 +947,11 @@ body {
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s;
 }
-.reading-again:hover {
-  border-color: #d9be76;
-  color: #f0dfa6;
+@media (hover: hover) and (pointer: fine) {
+  .reading-again:hover {
+    border-color: #d9be76;
+    color: #f0dfa6;
+  }
 }
 
 @media (max-width: 640px) {
@@ -954,7 +1005,9 @@ body {
   color: #1a1608; font-weight: 700; font-size: 15px; font-family: inherit;
   cursor: pointer; transition: filter 0.2s, opacity 0.2s;
 }
-.auth-cta:hover:not(:disabled) { filter: brightness(1.1); }
+@media (hover: hover) and (pointer: fine) {
+  .auth-cta:hover:not(:disabled) { filter: brightness(1.1); }
+}
 .auth-cta:disabled { opacity: 0.45; cursor: default; }
 .auth-phu {
   margin-top: 4px; padding: 8px; border: none; background: none;
@@ -987,7 +1040,9 @@ body {
   color: rgba(215, 220, 245, 0.62); text-decoration: none;
   padding: 5px 9px; border-radius: 8px; transition: color 0.2s, background 0.2s;
 }
-.nav-link:hover { color: #e8dcb0; background: rgba(255, 255, 255, 0.05); }
+@media (hover: hover) and (pointer: fine) {
+  .nav-link:hover { color: #e8dcb0; background: rgba(255, 255, 255, 0.05); }
+}
 .nav-dang { color: #e8dcb0; }
 .nav-nut { border: none; background: none; font-family: inherit; font-size: inherit; cursor: pointer; }
 .nav-ten {
@@ -1068,7 +1123,9 @@ body {
   transition: transform 0.2s ease, box-shadow 0.2s ease;
   animation: cloud-rise 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
-.chat-nut:hover { transform: translateY(-2px); box-shadow: 0 9px 26px rgba(0, 0, 0, 0.5); }
+@media (hover: hover) and (pointer: fine) {
+  .chat-nut:hover { transform: translateY(-2px); box-shadow: 0 9px 26px rgba(0, 0, 0, 0.5); }
+}
 .chat-nut svg { width: 25px; height: 25px; }
 /* Đang mở thì hạ tông xuống, khỏi tranh nhìn với khung hội thoại bên dưới. */
 .chat-nut-mo {
@@ -1134,7 +1191,9 @@ body {
   font-family: inherit; font-size: 22px; line-height: 1;
   color: rgba(215, 220, 245, 0.5);
 }
-.chat-dau-dong:hover { color: #e8dcb0; }
+@media (hover: hover) and (pointer: fine) {
+  .chat-dau-dong:hover { color: #e8dcb0; }
+}
 .chat-moi {
   margin: auto 0;
   text-align: center;
@@ -1247,9 +1306,11 @@ body {
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
   transition: border-color 0.2s, color 0.2s;
 }
-.ls-quay-lai:hover {
-  border-color: rgba(226, 196, 110, 0.55);
-  color: #f0dfa6;
+@media (hover: hover) and (pointer: fine) {
+  .ls-quay-lai:hover {
+    border-color: rgba(226, 196, 110, 0.55);
+    color: #f0dfa6;
+  }
 }
 .ghi-chu { font-size: 12.5px; line-height: 1.6; color: rgba(215, 220, 245, 0.5); }
 
@@ -1280,7 +1341,9 @@ body {
   color: rgba(226, 231, 255, 0.72); font-size: 13px; font-family: inherit;
   transition: all 0.18s;
 }
-.chip:hover { border-color: rgba(226, 196, 110, 0.45); }
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover { border-color: rgba(226, 196, 110, 0.45); }
+}
 .chip-chon {
   background: rgba(226, 196, 110, 0.16);
   border-color: rgba(226, 196, 110, 0.6); color: #f0e2b4;
@@ -1326,7 +1389,9 @@ body {
   border-radius: 12px; background: rgba(255, 255, 255, 0.035);
   border: 1px solid rgba(160, 170, 220, 0.14); transition: border-color 0.2s;
 }
-.ls-muc:hover { border-color: rgba(226, 196, 110, 0.34); }
+@media (hover: hover) and (pointer: fine) {
+  .ls-muc:hover { border-color: rgba(226, 196, 110, 0.34); }
+}
 .ls-lien-ket { flex: 1; text-decoration: none; color: inherit; min-width: 0; }
 .ls-ngay { font-size: 11.5px; letter-spacing: 0.06em; color: rgba(215, 220, 245, 0.42); }
 .ls-cau-hoi { margin: 4px 0 8px; font-size: 14.5px; color: #eef0ff; }
@@ -1393,7 +1458,9 @@ body {
   background: none; border: 1px solid rgba(160, 170, 220, 0.28);
   color: rgba(226, 231, 255, 0.75); font-family: inherit; cursor: pointer;
 }
-.qt-nut button:hover { border-color: rgba(226, 196, 110, 0.5); color: #e8dcb0; }
+@media (hover: hover) and (pointer: fine) {
+  .qt-nut button:hover { border-color: rgba(226, 196, 110, 0.5); color: #e8dcb0; }
+}
 .qt-rieng-tu { margin-top: 20px; font-style: italic; }
 .qt-ten { display: flex; align-items: center; gap: 8px; }
 
@@ -1632,11 +1699,7 @@ body {
   .chat-khung-mo { transform: translateY(0); }
   .chat { padding: 12px 13px calc(12px + env(safe-area-inset-bottom)); }
   .chat-dong { font-size: 13.5px; }
-  .chat-input {
-    /* < 16px là iOS Safari tự phóng to trang khi focus — phải giữ đúng 16px */
-    font-size: 16px;
-    padding: 11px 13px;
-  }
+  .chat-input { padding: 11px 13px; }
   .chat-gui { padding: 11px 16px; font-size: 14px; }
 
   .reading-again { font-size: 13px; padding: 9px 18px; }
@@ -1649,7 +1712,6 @@ body {
   .cloud-inner { padding: 22px 18px; }
   .cloud-title { font-size: 19px; }
   .cloud-sub { font-size: 12.5px; }
-  .cloud-input { font-size: 16px; } /* chống iOS tự zoom */
   .suggest-chip { font-size: 12px; padding: 8px 12px; }
   .cloud-cta { font-size: 15px; padding: 12px 30px; }
 
@@ -1658,7 +1720,6 @@ body {
   .trang-tieu-de { font-size: 20px; }
   .ls-muc { padding: 12px 13px; }
   .ls-cau-hoi { font-size: 13.5px; }
-  .auth-input, .o input, .o select, .o textarea { font-size: 16px; }
 }
 
 /* Việc xếp ba lá thành cột đã do @media (max-width: 640px) ở trên lo — đừng
@@ -2018,4 +2079,12 @@ body {
   }
   /* Nút hỏi tiếp nổi nằm ngoài tấm này nên không cần chừa chỗ trong lòng nó. */
   .doc-bai-chan-chat { height: 8px; }
+}
+
+/* < 16px thì iOS Safari phóng to trang khi focus và không thu lại. Gate theo
+   loại con trỏ chứ không theo bề rộng, để iPad rộng hơn 820px cũng được che.
+   Nằm cuối tệp để thắng các luật cùng độ đặc hiệu ở trên. */
+@media (pointer: coarse) {
+  .auth-input, .cloud-input, .chat-input, .qt-han-muc input,
+  .o input, .o select, .o textarea { font-size: 16px; }
 }

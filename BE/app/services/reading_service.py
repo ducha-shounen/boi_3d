@@ -118,6 +118,10 @@ async def prepare(
         guardrail_blocks=guardrail_blocks,
         follow_up_question=follow_up_question,
     )
+    # Trả kết nối về pool trước lời gọi model (30-120s): không commit thì
+    # transaction tự mở bởi các SELECT trên giữ kết nối suốt lúc stream, và
+    # chừng 10 lượt đồng thời là cạn pool, mọi request khác phải đứng chờ.
+    await session.commit()
     return messages, task_block, _params_for_phase(reading, phase)
 
 

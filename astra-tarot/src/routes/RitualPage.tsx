@@ -16,7 +16,7 @@
 // ShuffleDeck báo sau MỖI vòng nên lá về muộn vẫn được trao ở cuối vòng kế
 // tiếp. Hẹn giờ riêng thì lá về muộn sẽ kẹt vĩnh viễn ở pha 'shuffling'.
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type ComponentProps } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls, Environment } from '@react-three/drei'
 import { EffectComposer, Bloom } from '@react-three/postprocessing'
@@ -64,6 +64,116 @@ function isMobileDevice(): boolean {
   if (typeof window === 'undefined') return false
   return window.matchMedia('(max-width: 820px), (pointer: coarse)').matches
 }
+
+const noop = () => {}
+
+type SceneProps = Omit<ComponentProps<typeof Ritual>, 'onMove'> & {
+  isMobile: boolean
+  isDealing: boolean
+}
+
+// memo + handler ổn định: chữ SSE chảy về hàng chục lần mỗi giây và mỗi lần là
+// RitualPage render lại; không chặn ở đây thì cả cây 3D cũng reconcile theo.
+const Scene = memo(function Scene({
+  isMobile,
+  isDealing,
+  phase,
+  runId,
+  draws,
+  focusIndex,
+  onSelectCard,
+  onPick,
+  onShuffleComplete,
+  onLanded,
+}: SceneProps) {
+  return (
+    <Canvas
+      camera={{ position: [0, 0, 8.4], fov: 35 }}
+      // antialias của canvas vô ích khi đã có EffectComposer: cảnh vẽ vào render
+      // target riêng của composer, MSAA phải đặt ở đó (mặc định 8 mẫu — quá nặng).
+      gl={{ antialias: false }}
+      // Chặn dpr: điện thoại đời mới có dpr 3-4, render ở mức đó chỉ tốn pin
+      // và tụt khung hình mà mắt không thấy khác.
+      dpr={isMobile ? [1, 1.5] : [1, 2]}
+    >
+      <color attach='background' args={['#05060f']} />
+      <hemisphereLight args={['#9aa6d6', '#0d0b18', 0.45]} />
+      <directionalLight
+        position={[-4, 5, 6]}
+        intensity={1.5}
+        color='#fff2dd'
+      />
+      <directionalLight
+        position={[3, -2, -5]}
+        intensity={1.1}
+        color='#6f7bb0'
+      />
+      <Environment preset='night' />
+      {/* Bám PHA chứ không bám `draws !== null`.
+          `draws` về từ giây thứ ~2.6, tức GIỮA lúc bộ bài còn đang xáo. Bản
+          trước đổi khung hình ngay tại đó: trên iPhone dọc camera nhảy từ
+          z=15 xuống z≈8.6 trong một khung hình — vừa làm bộ bài "tự dưng
+          phóng to", vừa cắt cụt vũ đạo xáo vì khung hình một-lá chỉ rộng 2.5
+          đơn vị mà các thao tác xáo văng ra tới ±3. */}
+      <CameraFraming
+        isDealing={isDealing}
+        singleCardMode={isMobile && isDealing}
+      />
+
+      <Ritual
+        phase={phase}
+        runId={runId}
+        draws={draws}
+        focusIndex={focusIndex}
+        onSelectCard={onSelectCard}
+        onPick={onPick}
+        onShuffleComplete={onShuffleComplete}
+        onLanded={onLanded}
+        onMove={noop}
+      />
+
+      {/* Trên mobile TRƯỚC ĐÂY tắt hẳn điều khiển camera. Nhưng ở pha `home`
+          thì màn hình chỉ có mỗi bộ bài lơ lửng: không có mạch đọc để cuộn,
+          không có cử chỉ vuốt đổi lá, cũng chưa thu entropy — tức không có gì
+          để tranh chấp, mà lại đúng là lúc người ta muốn xoay xem bộ bài. Nên
+          mobile được bật ở riêng pha đó.
+
+          Từ `shuffling` trở đi thì tắt: lúc xáo cử chỉ đang được dùng để thu
+          entropy, và sau khi trải bài thì vuốt ngang thuộc về việc đổi lá còn
+          vuốt dọc thuộc về mạch đọc.
+
+          maxDistance phải đủ rộng để không kẹp mất khoảng cách mà
+          CameraFraming tính cho màn dọc (tới 15).
+
+          KHÔNG đặt `target` theo ba lá: OrbitControls luôn xoay camera để
+          nhìn về target, nên target=[0,1.25,0] sẽ khiến camera hếch lên và
+          kéo ba lá về lại chính giữa màn — đúng thứ mà việc nâng lá đang cố
+          tránh. Để target ở gốc thì hướng nhìn song song trục z, và lá nằm
+          cao hơn tâm màn đúng bằng khoảng đã nâng. */}
+      {(!isMobile || phase === 'home') && (
+        <OrbitControls
+          enablePan={false}
+          enableDamping
+          dampingFactor={0.08}
+          minDistance={6}
+          maxDistance={16}
+          // Chặn lật qua đỉnh/đáy: xoay quá tay là mất hút bộ bài, mà trên
+          // màn cảm ứng thì rất dễ quá tay.
+          minPolarAngle={Math.PI * 0.16}
+          maxPolarAngle={Math.PI * 0.84}
+        />
+      )}
+      <EffectComposer multisampling={isMobile ? 2 : 4}>
+        <Bloom
+          mipmapBlur
+          intensity={0.55}
+          luminanceThreshold={0.32}
+          luminanceSmoothing={0.25}
+        />
+      </EffectComposer>
+    </Canvas>
+  )
+})
 
 export function RitualPage() {
   const [isMobile] = useState(isMobileDevice)
@@ -209,6 +319,16 @@ export function RitualPage() {
       abort.current?.signal,
     )
   }, [])
+
+  const handlePick = useCallback(() => {
+    // Hết lượt thì báo ngay, đừng để người dùng gõ xong câu hỏi rồi mới bị chặn.
+    if (quota?.exhausted) {
+      setError(quotaExhaustedMessage(quota))
+      return
+    }
+    startCapture() // bắt đầu thu entropy ngay khi mở ô câu hỏi
+    setAskOpen(true)
+  }, [quota])
 
   // Bắt đầu một lượt.
   const startRun = useCallback(
@@ -356,98 +476,18 @@ export function RitualPage() {
 
   return (
     <>
-      <Canvas
-        camera={{ position: [0, 0, 8.4], fov: 35 }}
-        gl={{ antialias: true }}
-        // Chặn devicePixelRatio ở 2: điện thoại đời mới có dpr 3-4, render ở
-        // mức đó chỉ tốn pin và làm tụt khung hình mà mắt không thấy khác.
-        dpr={[1, 2]}
-      >
-        <color attach='background' args={['#05060f']} />
-        <hemisphereLight args={['#9aa6d6', '#0d0b18', 0.45]} />
-        <directionalLight
-          position={[-4, 5, 6]}
-          intensity={1.5}
-          color='#fff2dd'
-        />
-        <directionalLight
-          position={[3, -2, -5]}
-          intensity={1.1}
-          color='#6f7bb0'
-        />
-        <Environment preset='night' />
-        {/* Bám PHA chứ không bám `draws !== null`.
-            `draws` về từ giây thứ ~2.6, tức GIỮA lúc bộ bài còn đang xáo. Bản
-            trước đổi khung hình ngay tại đó: trên iPhone dọc camera nhảy từ
-            z=15 xuống z≈8.6 trong một khung hình — vừa làm bộ bài "tự dưng
-            phóng to", vừa cắt cụt vũ đạo xáo vì khung hình một-lá chỉ rộng 2.5
-            đơn vị mà các thao tác xáo văng ra tới ±3. */}
-        <CameraFraming
-          isDealing={isDealing}
-          singleCardMode={isMobile && isDealing}
-        />
-
-        <Ritual
-          phase={phase}
-          runId={runId}
-          draws={draws}
-          focusIndex={isMobile ? focusIndex : null}
-          onSelectCard={setFocusIndex}
-          onPick={() => {
-            // Hết lượt thì báo ngay, đừng để người dùng gõ xong câu hỏi rồi
-            // mới bị chặn.
-            if (quota?.exhausted) {
-              setError(quotaExhaustedMessage(quota))
-              return
-            }
-            startCapture() // bắt đầu thu entropy ngay khi mở ô câu hỏi
-            setAskOpen(true)
-          }}
-          onShuffleComplete={khiXaoXong}
-          onLanded={handleLanded}
-          onMove={() => {}}
-        />
-
-        {/* Trên mobile TRƯỚC ĐÂY tắt hẳn điều khiển camera. Nhưng ở pha `home`
-            thì màn hình chỉ có mỗi bộ bài lơ lửng: không có mạch đọc để cuộn,
-            không có cử chỉ vuốt đổi lá, cũng chưa thu entropy — tức không có gì
-            để tranh chấp, mà lại đúng là lúc người ta muốn xoay xem bộ bài. Nên
-            mobile được bật ở riêng pha đó.
-
-            Từ `shuffling` trở đi thì tắt: lúc xáo cử chỉ đang được dùng để thu
-            entropy, và sau khi trải bài thì vuốt ngang thuộc về việc đổi lá còn
-            vuốt dọc thuộc về mạch đọc.
-
-            maxDistance phải đủ rộng để không kẹp mất khoảng cách mà
-            CameraFraming tính cho màn dọc (tới 15).
-
-            KHÔNG đặt `target` theo ba lá: OrbitControls luôn xoay camera để
-            nhìn về target, nên target=[0,1.25,0] sẽ khiến camera hếch lên và
-            kéo ba lá về lại chính giữa màn — đúng thứ mà việc nâng lá đang cố
-            tránh. Để target ở gốc thì hướng nhìn song song trục z, và lá nằm
-            cao hơn tâm màn đúng bằng khoảng đã nâng. */}
-        {(!isMobile || phase === 'home') && (
-          <OrbitControls
-            enablePan={false}
-            enableDamping
-            dampingFactor={0.08}
-            minDistance={6}
-            maxDistance={16}
-            // Chặn lật qua đỉnh/đáy: xoay quá tay là mất hút bộ bài, mà trên
-            // màn cảm ứng thì rất dễ quá tay.
-            minPolarAngle={Math.PI * 0.16}
-            maxPolarAngle={Math.PI * 0.84}
-          />
-        )}
-        <EffectComposer>
-          <Bloom
-            mipmapBlur
-            intensity={0.55}
-            luminanceThreshold={0.32}
-            luminanceSmoothing={0.25}
-          />
-        </EffectComposer>
-      </Canvas>
+      <Scene
+        isMobile={isMobile}
+        isDealing={isDealing}
+        phase={phase}
+        runId={runId}
+        draws={draws}
+        focusIndex={isMobile ? focusIndex : null}
+        onSelectCard={setFocusIndex}
+        onPick={handlePick}
+        onShuffleComplete={khiXaoXong}
+        onLanded={handleLanded}
+      />
 
       {askOpen && (
         <QuestionCloud
