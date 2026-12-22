@@ -48,9 +48,20 @@ export function PrecompileCardFace({ card, keep }: { card: Card | null; keep: bo
     const holder = new THREE.Scene()
     for (const m of [front, back, makeStarLayer().material]) holder.add(new THREE.Mesh(artGeo, m))
     holder.add(new THREE.Mesh(bodyGeo, body))
+    // Khoá program gồm cả đích vẽ (tone mapping, không gian màu): có bloom thì
+    // cảnh vẽ vào render target của EffectComposer, tắt bloom thì vẽ thẳng ra
+    // màn hình — biên dịch cả hai. compileAsync tính program đồng bộ ngay trong
+    // lời gọi nên chỉ cần gắn target quanh nó.
+    const rt = new THREE.WebGLRenderTarget(1, 1)
+    const prev = gl.getRenderTarget()
+    gl.setRenderTarget(rt)
     void gl.compileAsync(holder, camera, scene)
+    gl.setRenderTarget(null)
+    void gl.compileAsync(holder, camera, scene)
+    gl.setRenderTarget(prev)
     // Lớp sao và bốn map của mặt sau là của chung — chỉ dispose material riêng.
     return () => {
+      rt.dispose()
       bodyGeo.dispose()
       artGeo.dispose()
       body.dispose()
